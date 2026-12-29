@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">模块链路</string>
+    <string name="title">模块链路</string>
+    <string name="summary_label">模块</string>
+    <string name="summary_unit">已启用 / 全部</string>
+    <string name="safe_label">安全模式</string>
+    <string name="safe_on">开</string>
+    <string name="safe_off">关</string>
+    <string name="action_log">日志</string>
+    <string name="action_install">安装</string>
+    <string name="state_enabled">启用</string>
+    <string name="state_disabled">停用</string>
+    <string name="state_remove">待移除</string>
+    <string name="loading">读取中…</string>
+    <string name="empty">还没有模块\n把 Magisk 格式模块 zip 放到 /sdcard/zmod/ 或 Download/，点「安装」</string>
+    <string name="log_title">启动日志</string>
+    <string name="log_empty">暂无日志</string>
+    <string name="install_title">选择模块 zip</string>
+    <string name="install_empty">没有找到 zip\n把模块放到 /sdcard/zmod/ 或 Download/</string>
+    <string name="install_running">安装中…</string>
+    <string name="remove_title">移除模块</string>
+    <string name="remove_msg">标记移除该模块？重启后清理并还原其覆盖文件。</string>
+    <string name="remove_ok">移除</string>
+    <string name="cancel">取消</string>
+    <string name="close">关闭</string>
+    <string name="safe_toggled">已切换安全模式，重启后生效</string>
+    <string name="saved">已保存</string>
+    <string name="failed">操作失败，请检查 root 白名单</string>
+    <string name="reboot_hint">重启后生效</string>
+    <string name="toggle_hint">点击切换启用/停用，长按移除</string>
+</resources>

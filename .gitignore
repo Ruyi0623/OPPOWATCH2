@@ -1,0 +1,6 @@
+# 构建中间产物（保留已构建的 APK / dex）
+**/build/
+*.idsig
+*.class
+__pycache__/
+.DS_Store

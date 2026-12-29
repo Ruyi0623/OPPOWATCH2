@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.zcode.esimctl">
+
+    <uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27" />
+
+    <!-- Qualcomm 参考 LPA 的入口权限（signature|privileged，priv-app 可拿） -->
+    <uses-permission android:name="com.qti.permission.USE_UIM_LPA_SERVICE" />
+    <!-- LPA 服务自己要做 HTTPS，下面两个是常规权限 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- logical channel 发 APDU（HeyLPA 同款通道） -->
+    <uses-permission android:name="android.permission.MODIFY_PHONE_STATE" />
+    <!-- 下载 profile 期间保持唤醒 -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <application
+        android:allowBackup="false"
+        android:label="eSIM 控制">
+
+        <provider
+            android:name=".EsimProvider"
+            android:authorities="com.zcode.esimctl"
+            android:exported="true" />
+    </application>
+</manifest>

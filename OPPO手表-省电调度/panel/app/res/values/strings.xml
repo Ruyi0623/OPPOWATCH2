@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">调度</string>
+    <string name="title">调度</string>
+    <string name="current_freq">当前频率</string>
+    <string name="profile">档位</string>
+    <string name="cores">核心</string>
+    <string name="freq">频率</string>
+    <string name="screen">屏幕</string>
+    <string name="radio">无线电</string>
+    <string name="max">最大</string>
+    <string name="min">最小</string>
+    <string name="brightness">亮度</string>
+    <string name="timeout">息屏</string>
+    <string name="wifi">WiFi</string>
+    <string name="bt">蓝牙</string>
+    <string name="governor">调频器</string>
+    <string name="no_root">需要 root：请在 Root 管理里允许本应用</string>
+    <string name="applied">已应用</string>
+    <string name="failed">操作失败</string>
+    <string name="on">开</string>
+    <string name="off">关</string>
+</resources>

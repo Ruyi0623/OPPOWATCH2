@@ -1,0 +1,6 @@
+# Low-battery guard, see /system/bin/lowbat.sh
+service lowbat /system/bin/sh /system/bin/lowbat.sh
+    class late_start
+    user root
+    group root system
+    seclabel u:r:shell:s0

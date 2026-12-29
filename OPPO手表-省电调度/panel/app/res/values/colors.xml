@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material 3 深色（与深聊/声呐手记同一套蓝色系 token） -->
+    <color name="md_primary">#7D9BFF</color>
+    <color name="md_on_primary">#08101F</color>
+    <color name="md_primary_container">#1E3155</color>
+    <color name="md_on_primary_container">#CFE0FF</color>
+    <color name="md_secondary_container">#1A2638</color>
+    <color name="md_on_secondary_container">#D6E3F5</color>
+    <color name="md_surface">#060A12</color>
+    <color name="md_on_surface">#E8EFFA</color>
+    <color name="md_surface_variant">#1E2A3D</color>
+    <color name="md_on_surface_variant">#8FA0B8</color>
+    <color name="md_surface_container_lowest">#0A1019</color>
+    <color name="md_surface_container_low">#0A1019</color>
+    <color name="md_surface_container">#0D1420</color>
+    <color name="md_surface_container_high">#162131</color>
+    <color name="md_surface_container_highest">#1D2A3D</color>
+    <color name="md_outline">#8FA0B8</color>
+    <color name="md_outline_variant">#223047</color>
+    <color name="md_error">#FF8A8A</color>
+    <color name="md_on_error">#2A0806</color>
+    <color name="md_error_container">#2A1518</color>
+    <color name="md_on_error_container">#FFD9D6</color>
+    <color name="md_success">#6FB8FF</color>
+    <color name="md_success_container">#122636</color>
+    <color name="md_ripple">#337D9BFF</color>
+    <color name="md_scrim">#000000</color>
+</resources>

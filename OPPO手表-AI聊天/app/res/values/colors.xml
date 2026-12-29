@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 声呐手记 · 浅色（海图桌） -->
+    <color name="md_primary">#2E4BD8</color>
+    <color name="md_on_primary">#FFFFFF</color>
+    <color name="md_primary_container">#DDE4FB</color>
+    <color name="md_on_primary_container">#14245E</color>
+    <color name="md_secondary_container">#E6ECF7</color>
+    <color name="md_on_secondary_container">#18233A</color>
+    <color name="md_tertiary_container">#E6ECF7</color>
+    <color name="md_on_tertiary_container">#18233A</color>
+    <color name="md_surface">#F3F6FA</color>
+    <color name="md_on_surface">#0C1320</color>
+    <color name="md_surface_variant">#D7E0EC</color>
+    <color name="md_on_surface_variant">#5D6B7E</color>
+    <color name="md_surface_container_lowest">#FFFFFF</color>
+    <color name="md_surface_container_low">#F9FBFE</color>
+    <color name="md_surface_container">#FFFFFF</color>
+    <color name="md_surface_container_high">#E9EEF6</color>
+    <color name="md_surface_container_highest">#DEE6F1</color>
+    <color name="md_outline">#5D6B7E</color>
+    <color name="md_outline_variant">#D7E0EC</color>
+    <color name="md_error">#B3261E</color>
+    <color name="md_on_error">#FFFFFF</color>
+    <color name="md_error_container">#FBE9E7</color>
+    <color name="md_on_error_container">#410E0B</color>
+    <color name="md_success">#0B7C9E</color>
+    <color name="md_success_container">#DDF2F8</color>
+    <color name="md_code_bg">#EAF0F8</color>
+
+    <!-- 声呐专用 -->
+    <color name="md_sonar">#0B7C9E</color>
+    <color name="md_sonar_dim">#BFE3EE</color>
+    <color name="md_user_bubble">#2E4BD8</color>
+    <color name="md_on_user_bubble">#FFFFFF</color>
+    <color name="md_bubble">#FFFFFF</color>
+
+    <color name="md_ripple">#242E4BD8</color>
+    <color name="md_scrim">#000000</color>
+</resources>

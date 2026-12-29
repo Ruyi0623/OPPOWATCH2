@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FanQie Downloader</string>
+    <string name="search_hint">书名 / 作者 / 书号 / 链接</string>
+    <string name="search">搜索</string>
+    <string name="search_title">找一本书</string>
+    <string name="recent">最近下载</string>
+    <string name="no_recent">还没有下载记录</string>
+    <string name="free_only_note">免费章节可下载，付费/锁定章节自动跳过</string>
+    <string name="results_title">搜索结果</string>
+    <string name="book_title">书籍详情</string>
+    <string name="chapters_title">选择章节</string>
+    <string name="download_title">下载</string>
+    <string name="files_title">已下载</string>
+    <string name="download_all">下载全书</string>
+    <string name="choose_chapters">选择章节</string>
+    <string name="load_more">加载更多</string>
+    <string name="retry">重试</string>
+    <string name="cancel">取消</string>
+    <string name="start">开始下载</string>
+    <string name="stop">停止下载</string>
+    <string name="done">完成</string>
+    <string name="empty_results">没有找到相关书籍</string>
+    <string name="empty_files">还没有下载的文件</string>
+    <string name="loading">加载中…</string>
+    <string name="network_error">网络请求失败，请稍后再试</string>
+    <string name="storage_note">文件保存在 %1$s</string>
+    <string name="select_all">全选免费</string>
+    <string name="first_10">前 10 章</string>
+    <string name="first_50">前 50 章</string>
+    <string name="clear">清空</string>
+    <string name="selected_count">已选 %1$d 章</string>
+    <string name="download_count">下载 %1$d 章</string>
+    <string name="paid">付费</string>
+    <string name="finished">完结</string>
+    <string name="serial">连载</string>
+    <string name="words">%1$s 字</string>
+    <string name="chapter_count">共 %1$d 章</string>
+    <string name="free_count">免费 %1$d 章</string>
+    <string name="delete">删除</string>
+    <string name="preview">预览</string>
+    <string name="confirm_delete">确定删除《%1$s》？</string>
+    <string name="deleted">已删除</string>
+    <string name="copy_path">复制路径</string>
+    <string name="path_copied">路径已复制</string>
+</resources>

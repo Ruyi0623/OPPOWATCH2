@@ -1,0 +1,6 @@
+id=zmod_demo
+name=Zmod 演示模块
+version=1.0
+versionCode=1
+author=ZCode
+description=自写模块链路示例：新增 /system/etc/zmod_demo.txt，并运行开机脚本

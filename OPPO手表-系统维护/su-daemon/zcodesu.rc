@@ -1,0 +1,6 @@
+# 自定义 su 守护进程：init 以 root 拉起，供 /system/bin/su 转发命令
+service zcodesu /system/bin/zcodesu.sh
+    class late_start
+    user root
+    group root input log adb sdcard_rw sdcard_r inet net_bt_admin net_bt net_bw_stats readproc uhid
+    seclabel u:r:shell:s0

@@ -1,0 +1,676 @@
+#!/system/bin/sh
+# zmod — 自写模块链路（OPPO Watch OW20W2 / Android 8.1）
+#
+# 目录约定：
+#   /data/adb/modules/<id>/       Magisk 格式模块（module.prop + system/ + 脚本）
+#   /data/adb/zmod/log/boot.log   启动日志
+#   /data/adb/zmod/safe           安全模式标记：存在则跳过全部模块
+#
+# 启动链路（由 /system/etc/init/zmod.rc 在 init 里拉起）：
+#   post-fs-data  -> zmod boot-early
+#   boot_completed-> zmod boot-late
+#
+# 挂载方式：不动 /system 本身。对已有文件直接 bind 覆盖；
+# 只有需要“新增目录项”的目录才用 tmpfs 镜像（原目录项逐个 bind 回镜像），
+# 让模块可以增删 /system、/vendor 下的文件，且重启即自动还原。
+
+PATH=/system/bin:/system/xbin:/vendor/bin:/sbin
+export PATH
+umask 022
+
+ZMOD_DIR=/data/adb/zmod
+MODULES_DIR=/data/adb/modules
+RUN_DIR=$ZMOD_DIR/run
+LOG_DIR=$ZMOD_DIR/log
+LOG=$LOG_DIR/boot.log
+INSTALL_LOG=$LOG_DIR/install.log
+SAFE_FLAG=$ZMOD_DIR/safe
+STAGE_ROOT=$ZMOD_DIR/stage
+WRITABLE_LIST=$RUN_DIR/writable
+MODFILES_LIST=$RUN_DIR/modfiles
+STAGE_COUNT_FILE=$RUN_DIR/stage-count
+
+TMP_LIST=$RUN_DIR/list.tmp
+TMP_BOUND=$RUN_DIR/bound.tmp
+LIST_SEQ=0
+
+# ---------------------------------------------------------------- 基础工具
+
+ensure_dirs() {
+    [ -d /data/adb ] || mkdir -p /data/adb
+    [ -d "$MODULES_DIR" ] || mkdir -p "$MODULES_DIR"
+    [ -d "$RUN_DIR" ] || mkdir -p "$RUN_DIR"
+    [ -d "$LOG_DIR" ] || mkdir -p "$LOG_DIR"
+    [ -d "$STAGE_ROOT" ] || mkdir -p "$STAGE_ROOT"
+    chmod 0755 "$ZMOD_DIR" "$MODULES_DIR" "$RUN_DIR" "$LOG_DIR" "$STAGE_ROOT" 2>/dev/null
+}
+
+zlog() {
+    echo "$(date '+%m-%d %H:%M:%S') [$1] $2" >> "$LOG" 2>/dev/null
+    log -t zmod "$*" >/dev/null 2>&1
+}
+
+prop_get() { # <module.prop> <key>
+    sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1 | tr -d '\r'
+}
+
+valid_id() {
+    case "$1" in
+        ""|.|..|*/*|*[!A-Za-z0-9._-]*) return 1 ;;
+    esac
+    return 0
+}
+
+count_lines() {
+    if [ -f "$1" ]; then
+        wc -l < "$1" | tr -d ' '
+    else
+        echo 0
+    fi
+}
+
+# ---------------------------------------------------------------- 挂载状态
+
+is_writable_path() {
+    [ -f "$WRITABLE_LIST" ] && grep -Fxq "$1" "$WRITABLE_LIST" 2>/dev/null
+}
+
+mark_writable() {
+    echo "$1" >> "$WRITABLE_LIST"
+}
+
+LF=""
+next_list_file() {
+    LIST_SEQ=$((LIST_SEQ + 1))
+    LF="$RUN_DIR/list.$$.$LIST_SEQ"
+}
+
+next_stage_dir() {
+    local n
+    n=$(cat "$STAGE_COUNT_FILE" 2>/dev/null)
+    [ -n "$n" ] || n=0
+    n=$((n + 1))
+    echo "$n" > "$STAGE_COUNT_FILE"
+    echo "$STAGE_ROOT/s$n"
+}
+
+# mirror_dir <dir>：把 dir 换成 tmpfs 镜像（原目录项全部 bind 回去）
+mirror_dir() {
+    local D="$1" mode uid gid S e src dst ok
+    if is_writable_path "$D"; then return 0; fi
+    if [ ! -d "$D" ]; then
+        zlog E "mirror: not a dir: $D"
+        return 1
+    fi
+    mode=$(stat -c '%a' "$D" 2>/dev/null)
+    uid=$(stat -c '%u' "$D" 2>/dev/null)
+    gid=$(stat -c '%g' "$D" 2>/dev/null)
+    if [ -z "$mode" ] || [ -z "$uid" ] || [ -z "$gid" ]; then
+        zlog E "mirror: stat fail: $D"
+        return 1
+    fi
+    S=$(next_stage_dir)
+    rm -rf "$S"
+    mkdir -p "$S" || return 1
+
+    if ! mount -t tmpfs -o "mode=$mode,uid=$uid,gid=$gid" tmpfs "$S"; then
+        zlog E "mirror: tmpfs fail: $S"
+        rm -rf "$S"
+        return 1
+    fi
+
+    ls -A "$D" > "$TMP_LIST" 2>/dev/null
+    : > "$TMP_BOUND"
+    ok=1
+
+    # 先把原目录项 bind 进 staging tmpfs（此时还没动 D）
+    while IFS= read -r e; do
+        [ -n "$e" ] || continue
+        src="$D/$e"
+        dst="$S/$e"
+        if [ -L "$src" ]; then
+            ln -s "$(readlink "$src")" "$dst" || { zlog E "mirror: ln fail $src"; ok=0; break; }
+        elif [ -d "$src" ]; then
+            mkdir "$dst" || { ok=0; break; }
+            if mount "$src" "$dst"; then echo "$e" >> "$TMP_BOUND"; else zlog E "mirror: bind fail $src"; ok=0; break; fi
+        elif [ -f "$src" ]; then
+            touch "$dst" || { ok=0; break; }
+            if mount "$src" "$dst"; then echo "$e" >> "$TMP_BOUND"; else zlog E "mirror: bind fail $src"; ok=0; break; fi
+        else
+            # socket/fifo 等极罕见：不能静默隐藏，放弃本次镜像
+            zlog W "mirror: special entry, abort: $src"
+            ok=0
+            break
+        fi
+    done < "$TMP_LIST"
+
+    if [ "$ok" -ne 1 ]; then
+        while IFS= read -r e; do
+            [ -n "$e" ] && umount "$S/$e" 2>/dev/null
+        done < "$TMP_BOUND"
+        umount "$S" 2>/dev/null
+        rm -rf "$S"
+        return 1
+    fi
+
+    # 把 staging 递归 bind 到 D 上（-o rbind 会带上 staging 里的所有子挂载，
+    # 一步完成覆盖，不需要在 D 上逐个重建）
+    if ! busybox mount -o rbind "$S" "$D"; then
+        zlog E "mirror: rbind fail: $D"
+        while IFS= read -r e; do
+            [ -n "$e" ] && umount "$S/$e" 2>/dev/null
+        done < "$TMP_BOUND"
+        umount "$S" 2>/dev/null
+        rm -rf "$S"
+        return 1
+    fi
+
+    mark_writable "$D"
+    zlog I "mirror $D -> $S (entries $(wc -l < "$TMP_LIST" | tr -d ' '))"
+    return 0
+}
+
+ensure_writable_dir() {
+    if is_writable_path "$1"; then return 0; fi
+    mirror_dir "$1"
+}
+
+# 处理模块树中的一个条目：<目标父目录> <名字> <模块内路径>
+process_entry() {
+    local T="$1" name="$2" src="$3" dst
+    dst="$T/$name"
+
+    if [ -L "$src" ]; then
+        # 符号链接：写进可写目录
+        ensure_writable_dir "$T" || return 1
+        if [ -e "$dst" ] || [ -L "$dst" ]; then
+            umount "$dst" 2>/dev/null
+            rm -rf "$dst" 2>/dev/null
+        fi
+        ln -s "$(readlink "$src")" "$dst" || zlog E "symlink fail: $dst"
+        return 0
+    fi
+
+    if [ -d "$src" ]; then
+        if [ -e "$dst" ] || [ -L "$dst" ]; then
+            if [ ! -d "$dst" ]; then
+                zlog W "skip dir over non-dir: $dst"
+                return 0
+            fi
+            process_mod_tree "$dst" "$src"
+            return $?
+        fi
+        ensure_writable_dir "$T" || return 1
+        mkdir "$dst" || { zlog E "mkdir fail: $dst"; return 1; }
+        chmod 755 "$dst" 2>/dev/null
+        mark_writable "$dst"
+        process_mod_tree "$dst" "$src"
+        return $?
+    fi
+
+    if [ -f "$src" ]; then
+        if [ -d "$dst" ] && [ ! -L "$dst" ]; then
+            zlog W "skip file over dir: $dst"
+            return 0
+        fi
+        if [ -L "$dst" ]; then
+            ensure_writable_dir "$T" || return 1
+            rm -f "$dst"
+        elif [ ! -e "$dst" ]; then
+            ensure_writable_dir "$T" || return 1
+            touch "$dst" 2>/dev/null || { zlog E "touch fail: $dst"; return 1; }
+        fi
+        if mount "$src" "$dst" 2>/dev/null; then
+            echo "$dst" >> "$MODFILES_LIST"
+        else
+            zlog E "bind fail: $src -> $dst"
+            return 1
+        fi
+        return 0
+    fi
+
+    zlog W "skip unsupported entry: $src"
+    return 0
+}
+
+# process_mod_tree <目标目录> <模块目录>
+process_mod_tree() {
+    local T="$1" M="$2" e lf
+    [ -d "$M" ] || return 0
+    next_list_file; lf="$LF"
+    ls -A "$M" > "$lf" 2>/dev/null
+    while IFS= read -r e; do
+        [ -n "$e" ] || continue
+        [ "$e" = ".replace" ] && continue
+        process_entry "$T" "$e" "$M/$e"
+    done < "$lf"
+    rm -f "$lf"
+    return 0
+}
+
+# apply_module_overlay <module dir> <module id>
+apply_module_overlay() {
+    local m="$1" id="$2" e lf before after
+    if [ -f "$m/skip_mount" ]; then
+        zlog I "skip_mount: $id"
+        return 0
+    fi
+    before=$(count_lines "$MODFILES_LIST")
+
+    if [ -d "$m/system" ]; then
+        next_list_file; lf="$LF"
+        ls -A "$m/system" > "$lf" 2>/dev/null
+        while IFS= read -r e; do
+            [ -n "$e" ] || continue
+            if [ "$e" = "vendor" ] && [ -d "$m/system/vendor" ]; then
+                # /system/vendor 是指向 /vendor 的软链，直接映射到 /vendor
+                process_mod_tree "/vendor" "$m/system/vendor"
+            else
+                process_entry "/system" "$e" "$m/system/$e"
+            fi
+        done < "$lf"
+        rm -f "$lf"
+    fi
+    if [ -d "$m/vendor" ]; then
+        process_mod_tree "/vendor" "$m/vendor"
+    fi
+
+    after=$(count_lines "$MODFILES_LIST")
+    echo $((after - before)) > "$RUN_DIR/modcount.$id"
+    zlog I "overlay $id: +$((after - before)) files"
+}
+
+# ---------------------------------------------------------------- 模块枚举
+
+module_ids() {
+    [ -d "$MODULES_DIR" ] || return 0
+    ls -1 "$MODULES_DIR" 2>/dev/null | grep -v '^\.' | sort
+}
+
+enabled_module_ids() {
+    local id m
+    for id in $(module_ids); do
+        m="$MODULES_DIR/$id"
+        [ -d "$m" ] || continue
+        [ -f "$m/disable" ] && continue
+        [ -f "$m/remove" ] && continue
+        echo "$id"
+    done
+}
+
+module_state() {
+    local m="$MODULES_DIR/$1"
+    if [ -f "$m/remove" ]; then echo remove
+    elif [ -f "$m/disable" ]; then echo disabled
+    else echo enabled
+    fi
+}
+
+apply_all_overlays() {
+    local id
+    for id in $(enabled_module_ids); do
+        [ -f "$MODULES_DIR/$id/module.prop" ] || continue
+        apply_module_overlay "$MODULES_DIR/$id" "$id"
+    done
+}
+
+run_module_script() { # <module dir> <id> <script> <timeout>
+    local m="$1" id="$2" sc="$3" to="$4" rc
+    [ -f "$m/$sc" ] || return 0
+    zlog I "run $id/$sc"
+    (
+        cd "$m" || exit 1
+        MODDIR="$m" ZMOD=1 MAGISK_VER=27000 API=27 ARCH=arm IS64BIT=false \
+            timeout "$to" /system/bin/sh "$m/$sc" </dev/null >> "$LOG" 2>&1
+    )
+    rc=$?
+    zlog I "$id/$sc rc=$rc"
+    return 0
+}
+
+# ---------------------------------------------------------------- boot 阶段
+
+cmd_boot_early() {
+    ensure_dirs
+    if [ -f "$LOG" ]; then
+        mv -f "$LOG" "$LOG_DIR/boot.prev.log" 2>/dev/null
+    fi
+    # 每次开机重新开始，清理上次可能残留的挂载状态记录
+    rm -rf "$STAGE_ROOT"
+    mkdir -p "$STAGE_ROOT"
+    rm -rf "$RUN_DIR"
+    mkdir -p "$RUN_DIR"
+    : > "$WRITABLE_LIST"
+    : > "$MODFILES_LIST"
+    echo 0 > "$STAGE_COUNT_FILE"
+
+    zlog I "boot-early start (kernel $(uname -r))"
+
+    # 先清理带 remove 标记的模块（运行其 uninstall.sh 后删除目录）
+    local id m
+    for id in $(module_ids); do
+        m="$MODULES_DIR/$id"
+        [ -d "$m" ] || continue
+        [ -f "$m/remove" ] || continue
+        if [ -f "$m/uninstall.sh" ]; then
+            ( cd "$m" && MODDIR="$m" ZMOD=1 timeout 10 /system/bin/sh "$m/uninstall.sh" </dev/null >> "$LOG" 2>&1 )
+        fi
+        rm -rf "$m"
+        zlog I "removed $id"
+    done
+
+    if [ -f "$SAFE_FLAG" ]; then
+        zlog W "safe mode: skip all modules"
+        return 0
+    fi
+
+    apply_all_overlays
+
+    for id in $(enabled_module_ids); do
+        [ -f "$MODULES_DIR/$id/module.prop" ] || continue
+        run_module_script "$MODULES_DIR/$id" "$id" post-fs-data.sh 10
+    done
+
+    zlog I "boot-early done (mirrored=$(count_lines "$WRITABLE_LIST") mounted=$(count_lines "$MODFILES_LIST"))"
+}
+
+cmd_boot_late() {
+    ensure_dirs
+    if [ -f "$SAFE_FLAG" ]; then
+        return 0
+    fi
+    zlog I "boot-late start"
+    local id
+    for id in $(enabled_module_ids); do
+        [ -f "$MODULES_DIR/$id/module.prop" ] || continue
+        run_module_script "$MODULES_DIR/$id" "$id" service.sh 20
+    done
+    zlog I "boot-late done"
+}
+
+# ---------------------------------------------------------------- CLI
+
+safe_state() {
+    [ -f "$SAFE_FLAG" ] && echo 1 || echo 0
+}
+
+cmd_list() {
+    local id m state name ver vercode author desc
+    if [ "${1:-}" = "--porcelain" ]; then
+        printf 'META\tsafe=%s\n' "$(safe_state)"
+        for id in $(module_ids); do
+            m="$MODULES_DIR/$id"
+            [ -d "$m" ] || continue
+            state=$(module_state "$id")
+            name=$(prop_get "$m/module.prop" name)
+            [ -n "$name" ] || name="$id"
+            ver=$(prop_get "$m/module.prop" version)
+            vercode=$(prop_get "$m/module.prop" versionCode)
+            author=$(prop_get "$m/module.prop" author)
+            desc=$(prop_get "$m/module.prop" description)
+            if [ -f "$m/module.prop" ]; then
+                printf 'MOD\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$state" \
+                    "$(printf '%s' "$name" | tr '\t\r\n' '   ')" \
+                    "$(printf '%s' "$ver" | tr '\t\r\n' '   ')" \
+                    "$(printf '%s' "$vercode" | tr '\t\r\n' '   ')" \
+                    "$(printf '%s' "$author" | tr '\t\r\n' '   ')" \
+                    "$(printf '%s' "$desc" | tr '\t\r\n' '   ')"
+            else
+                printf 'BROKEN\t%s\t%s\n' "$id" "$state"
+            fi
+        done
+        return 0
+    fi
+
+    echo "zmod 模块链路  safe=$(safe_state)"
+    for id in $(module_ids); do
+        m="$MODULES_DIR/$id"
+        [ -d "$m" ] || continue
+        state=$(module_state "$id")
+        name=$(prop_get "$m/module.prop" name)
+        ver=$(prop_get "$m/module.prop" version)
+        author=$(prop_get "$m/module.prop" author)
+        desc=$(prop_get "$m/module.prop" description)
+        printf '  [%-8s] %-22s %s\n' "$state" "$id" "${name:-$id} ${ver:+v$ver} ${author:+by $author}"
+        [ -n "$desc" ] && echo "             $desc"
+    done
+}
+
+cmd_status() {
+    ensure_dirs
+    local safe total enabled
+    safe=$(safe_state)
+    total=0
+    enabled=0
+    for id in $(module_ids); do
+        [ -d "$MODULES_DIR/$id" ] || continue
+        total=$((total + 1))
+        [ "$(module_state "$id")" = enabled ] && enabled=$((enabled + 1))
+    done
+    echo "safe=$safe"
+    echo "modules=$total enabled=$enabled"
+    echo "mounted_files=$(count_lines "$MODFILES_LIST")"
+    echo "mirrored_dirs=$(count_lines "$WRITABLE_LIST")"
+    echo "log=$LOG"
+    if [ -f "$LOG" ]; then
+        echo "--- last lines ---"
+        tail -5 "$LOG"
+    fi
+}
+
+cmd_enable() {
+    local id="${1:-}"
+    valid_id "$id" || { echo "invalid id: $id" >&2; return 1; }
+    [ -d "$MODULES_DIR/$id" ] || { echo "not found: $id" >&2; return 1; }
+    rm -f "$MODULES_DIR/$id/disable"
+    echo "enabled $id (重启后生效)"
+}
+
+cmd_disable() {
+    local id="${1:-}"
+    valid_id "$id" || { echo "invalid id: $id" >&2; return 1; }
+    [ -d "$MODULES_DIR/$id" ] || { echo "not found: $id" >&2; return 1; }
+    touch "$MODULES_DIR/$id/disable"
+    echo "disabled $id (重启后生效)"
+}
+
+cmd_remove() {
+    local id="${1:-}"
+    valid_id "$id" || { echo "invalid id: $id" >&2; return 1; }
+    [ -d "$MODULES_DIR/$id" ] || { echo "not found: $id" >&2; return 1; }
+    touch "$MODULES_DIR/$id/remove"
+    echo "marked $id for removal (重启后清理)"
+}
+
+cmd_uninstall() {
+    local id="${1:-}" m
+    valid_id "$id" || { echo "invalid id: $id" >&2; return 1; }
+    m="$MODULES_DIR/$id"
+    [ -d "$m" ] || { echo "not found: $id" >&2; return 1; }
+    if [ -f "$m/uninstall.sh" ]; then
+        ( cd "$m" && MODDIR="$m" ZMOD=1 timeout 10 /system/bin/sh "$m/uninstall.sh" </dev/null >> "$LOG" 2>&1 )
+    fi
+    rm -rf "$m"
+    echo "uninstalled $id (当前已挂载的文件需重启还原)"
+}
+
+cmd_safe() {
+    case "${1:-status}" in
+        on)
+            touch "$SAFE_FLAG"
+            echo "安全模式已开启：下次开机跳过全部模块"
+            ;;
+        off)
+            rm -f "$SAFE_FLAG"
+            echo "安全模式已关闭"
+            ;;
+        status|"")
+            echo "安全模式: $(safe_state)"
+            ;;
+        *)
+            echo "usage: zmod safe [on|off|status]" >&2
+            return 1
+            ;;
+    esac
+}
+
+cmd_install() {
+    local src="${1:-}" tmp="" zip_tmp="" mpath prop id dest desttmp rc
+    [ -n "$src" ] || { echo "usage: zmod install <module-dir|module.zip>" >&2; return 1; }
+    ensure_dirs
+
+    if [ -f "$src" ]; then
+        # zip 安装：用设备自带 busybox unzip 解到私有临时目录
+        rm -rf "$ZMOD_DIR/tmp"
+        mkdir -p "$ZMOD_DIR/tmp"
+        if ! busybox unzip -o "$src" -d "$ZMOD_DIR/tmp" >/dev/null 2>&1; then
+            echo "unzip failed: $src" >&2
+            rm -rf "$ZMOD_DIR/tmp"
+            return 1
+        fi
+        tmp="$ZMOD_DIR/tmp"
+        zip_tmp="$tmp"
+        if [ ! -f "$tmp/module.prop" ]; then
+            # 兼容 zip 里多包了一层目录
+            local sub
+            sub=$(find "$tmp" -maxdepth 2 -name module.prop 2>/dev/null | head -1)
+            if [ -n "$sub" ]; then
+                tmp=$(dirname "$sub")
+            fi
+        fi
+        mpath="$tmp"
+    elif [ -d "$src" ]; then
+        mpath=$(realpath "$src" 2>/dev/null)
+        [ -n "$mpath" ] || mpath="$src"
+    else
+        echo "not found: $src" >&2
+        return 1
+    fi
+
+    prop="$mpath/module.prop"
+    if [ ! -f "$prop" ]; then
+        echo "缺少 module.prop: $mpath" >&2
+        [ -n "$zip_tmp" ] && rm -rf "$zip_tmp"
+        return 1
+    fi
+    id=$(prop_get "$prop" id)
+    valid_id "$id" || { echo "module.prop 中 id 非法: '$id'" >&2; [ -n "$zip_tmp" ] && rm -rf "$zip_tmp"; return 1; }
+
+    dest="$MODULES_DIR/$id"
+    desttmp="$MODULES_DIR/.$id.install"
+    rm -rf "$desttmp"
+    mkdir -p "$desttmp"
+    cp -a "$mpath/." "$desttmp/" || { echo "copy failed" >&2; rm -rf "$desttmp"; [ -n "$zip_tmp" ] && rm -rf "$zip_tmp"; return 1; }
+    rm -rf "$desttmp/META-INF"
+
+    # 兼容 Magisk 模块的 customize.sh（提供常用安装器函数）
+    if [ -f "$desttmp/customize.sh" ]; then
+        echo "== running customize.sh for $id"
+        (
+            cd "$desttmp" || exit 1
+            MODPATH="$desttmp" TMPDIR=/data/local/tmp API=27 ARCH=arm IS64BIT=false \
+                MAGISK_VER=27000 ZMOD=1 /system/bin/sh -c \
+                '. /system/etc/zmod/installer.sh 2>/dev/null; . ./customize.sh' \
+                </dev/null >> "$INSTALL_LOG" 2>&1
+        )
+        rc=$?
+        if [ "$rc" -ne 0 ]; then
+            echo "customize.sh 失败 (rc=$rc)，详见 $INSTALL_LOG" >&2
+            rm -rf "$desttmp"
+            [ -n "$zip_tmp" ] && rm -rf "$zip_tmp"
+            return 1
+        fi
+    fi
+
+    chown -R 0:0 "$desttmp" 2>/dev/null
+    # 统一权限：目录 755；文件保留可执行位（755）否则 644。
+    # 否则 su 的 umask 077 会让模块文件变成 0600，覆盖到 /system 后其他进程读不到。
+    find "$desttmp" -type d > "$ZMOD_DIR/permlist"
+    while IFS= read -r f; do chmod 755 "$f" 2>/dev/null; done < "$ZMOD_DIR/permlist"
+    find "$desttmp" -type f > "$ZMOD_DIR/permlist"
+    while IFS= read -r f; do
+        mode=$(stat -c '%a' "$f" 2>/dev/null)
+        d1=${mode%??}
+        case "$d1" in
+            1|3|5|7) chmod 755 "$f" 2>/dev/null ;;
+            *)       chmod 644 "$f" 2>/dev/null ;;
+        esac
+    done < "$ZMOD_DIR/permlist"
+    rm -f "$ZMOD_DIR/permlist"
+    find "$desttmp" -name '*.sh' -exec chmod 755 {} \; 2>/dev/null
+    rm -rf "$dest"
+    mv "$desttmp" "$dest" || { echo "install move failed" >&2; return 1; }
+    if [ -n "$zip_tmp" ]; then rm -rf "$zip_tmp"; fi
+    echo "installed $id -> $dest (重启后生效)"
+}
+
+cmd_mount() {
+    ensure_dirs
+    # 运行时补挂（仅供调试；已启动的 app 进程看不到新挂载）
+    [ -f "$WRITABLE_LIST" ] || : > "$WRITABLE_LIST"
+    [ -f "$MODFILES_LIST" ] || : > "$MODFILES_LIST"
+    [ -f "$STAGE_COUNT_FILE" ] || echo 0 > "$STAGE_COUNT_FILE"
+    apply_all_overlays
+    echo "mounted: mirrored=$(count_lines "$WRITABLE_LIST") files=$(count_lines "$MODFILES_LIST")"
+}
+
+cmd_unmount() {
+    local i=0 m mnt
+    # 拆掉 /system/* 与 /vendor/* 下的全部覆盖挂载（原系统分区自身没有子挂载）
+    while [ "$i" -lt 2000 ]; do
+        i=$((i + 1))
+        mnt=$(grep -E '^[^ ]+ /(system|vendor)/' /proc/mounts 2>/dev/null | tail -1 | cut -d' ' -f2)
+        [ -n "$mnt" ] || break
+        umount "$mnt" 2>/dev/null || umount -l "$mnt" 2>/dev/null || break
+    done
+    # 拆掉 staging tmpfs 及其子挂载
+    i=0
+    while [ "$i" -lt 2000 ]; do
+        i=$((i + 1))
+        mnt=$(grep " $STAGE_ROOT/" /proc/mounts 2>/dev/null | tail -1 | cut -d' ' -f2)
+        [ -n "$mnt" ] || break
+        umount "$mnt" 2>/dev/null || umount -l "$mnt" 2>/dev/null || break
+    done
+    rm -rf "$RUN_DIR"
+    mkdir -p "$RUN_DIR"
+    echo "unmounted overlays"
+}
+
+usage() {
+    cat <<'EOF'
+zmod — 自写模块链路
+
+用法: zmod <命令> [参数]
+  list [--porcelain]       列出模块
+  status                   查看挂载/状态
+  enable  <id>             启用模块（重启生效）
+  disable <id>             停用模块（重启生效）
+  remove  <id>             标记删除（重启清理，运行 uninstall.sh）
+  uninstall <id>           立即删除模块目录
+  install <dir|zip>        安装模块（目录或 Magisk 格式 zip）
+  mount                    立即应用已启用模块的 system/vendor 覆盖（调试）
+  unmount                  卸载本机当前的所有模块覆盖（调试/恢复）
+  safe [on|off|status]     安全模式（跳过全部模块）
+  boot-early               开机 post-fs-data 阶段（init 调用）
+  boot-late                开机 boot_completed 阶段（init 调用）
+EOF
+}
+
+cmd="${1:-}"
+[ $# -gt 0 ] && shift
+case "$cmd" in
+    boot-early)  cmd_boot_early ;;
+    boot-late)   cmd_boot_late ;;
+    list)        cmd_list "$@" ;;
+    status)      cmd_status ;;
+    enable)      cmd_enable "$@" ;;
+    disable)     cmd_disable "$@" ;;
+    remove)      cmd_remove "$@" ;;
+    uninstall)   cmd_uninstall "$@" ;;
+    install)     cmd_install "$@" ;;
+    mount)       cmd_mount ;;
+    unmount)     cmd_unmount ;;
+    safe)        cmd_safe "$@" ;;
+    ""|-h|--help|help) usage ;;
+    *) echo "unknown command: $cmd" >&2; usage >&2; exit 1 ;;
+esac

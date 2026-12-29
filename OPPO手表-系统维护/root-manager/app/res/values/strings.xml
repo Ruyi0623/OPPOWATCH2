@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Root 管理</string>
+    <string name="title">Root 管理</string>
+    <string name="allowed_count">已允许 %1$d / %2$d 个应用</string>
+    <string name="allow">允许</string>
+    <string name="deny">拒绝</string>
+    <string name="hint">点一下切换。系统进程与 adb shell 始终允许。</string>
+    <string name="summary_label">ROOT 白名单</string>
+    <string name="summary_unit">个应用已允许</string>
+    <string name="summary_note">系统进程与 adb shell\n始终允许</string>
+    <string name="loading">正在读取应用…</string>
+    <string name="empty">没有可管理的第三方应用</string>
+    <string name="no_su">拿不到 root：su 不可用</string>
+    <string name="saved">已更新</string>
+    <string name="failed">保存失败</string>
+</resources>
