@@ -1,5 +1,7 @@
 # OPPO Watch OW20W2 工具集
 
+![OPPO Watch OW20W2 工具集](./assets/promo.svg)
+
 ## 概述
 
 本项目集面向 OPPO Watch OW20W2，收录该系统上的 root、系统维护、模块链路、网络认证修复、eSIM 开通、省电调度及原生手表应用。
