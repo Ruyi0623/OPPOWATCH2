@@ -7,7 +7,7 @@
 - `OPPO手表-WiFi认证修复/` — 网页认证(captive portal) WiFi 修复。手表端应用 `com.zcode.captivebridge`，已作为 **persistent priv-app** 装在手表 `/system/priv-app/CaptiveBridge/`（不是 /data 应用）。
 - `OPPO手表-省电调度/` — `power.sh`（smooth/balanced/extreme/turbo/normal/status 档位），只调 Android 侧 CPU/亮度/无线电，不碰 MCU；另有表端面板 `panel/`（`com.zcode.powerctl`，档位+核心+频率+调频器+亮度+无线电，走自建 su）。**调 root 的 app 必须声明 `android.permission.INTERNET`**：su 客户端是 `toybox nc` 走 127.0.0.1，没网络权限 socket 直接被拒。
 - `OPPO手表-番茄下载/` — FanQie Downloader `com.zcode.fanqie`（SparkCore Studio / 开发者如一，Material3 手表 UI、SQLite 书库、任务/断点续传、TXT/MD/EPUB 导出）。**普通 /data 应用，`adb install` 即可，不需要 priv-app**。正文走官方 App 阅读协议（device_register → registerkey → batch_full → AES/gunzip），无需登录；设备级限流会自动换设备身份重试。设置页可调线程 **1–12（默认 3）**，外观支持自动/浅色/深色。构建 `cd OPPO手表-番茄下载/app && ./build.sh`，安装 `cd OPPO手表-番茄下载 && ./install.sh`。
-- `OPPO手表-系统维护/` — 低电守护（`/system/bin/lowbat.sh` + `/system/etc/init/lowbat.rc`，≤5% 未充电时 `sync` 后受控关机，日志 `/data/local/tmp/lowbat.log`）、**自建 su 守护进程**（`su-daemon/`：init 以 root 跑 `zcode.SuDaemon`，监听 `127.0.0.1:54321`，`/system/bin/su` 是 `toybox nc` 的纯 shell 客户端——app 身份下 app_process 会因 dalvik-cache 属主 abort；鉴权用 `/proc/net/tcp` 完整四元组反查 socket 属主 uid，**拒绝 TIME_WAIT(06)**（uid 恒 0 会被误判 root），只认 ESTABLISHED/FIN_WAIT1/FIN_WAIT2；策略 `/data/adb/zcodesu/policy` 默认拒绝第三方 app，管理器 uid 缓存按 packages.list mtime 失效；支持多行/超长 `CMDRAW`、`-c/-l/-s/0/--`；更新 dex 后须清 `/data/dalvik-cache/*/system@etc@zcode-su@su.{dex,vdex}`，install-su.sh 会清缓存并热重启校验）+ **Root 管理器** `root-manager/`（`com.zcode.sumgr`，列表点选允许/拒绝，写入用 `ZCODE_POLICY_OK` 回执校验）；`su -c id` → uid=0，**没有** Magisk 模块/Zygisk/隐藏）、recovery 恢复脚本。**recovery 分区现为官方 A92**（TWRP 已移除；TWRP 镜像备份 `twrp-recovery-backup-20261209.img` 在该目录）。**无 fastboot**：`adb reboot bootloader` 直接回 Android，刷 boot 没有回滚手段。
+- `OPPO手表-系统维护/` — 低电守护（`/system/bin/lowbat.sh` + `/system/etc/init/lowbat.rc`，≤5% 未充电时 `sync` 后受控关机，日志 `/data/local/tmp/lowbat.log`）、**自建 su 守护进程**（`su-daemon/`：init 以 root 跑 `zcode.SuDaemon`，监听 `127.0.0.1:54321`，`/system/bin/su` 是 `toybox nc` 的纯 shell 客户端——app 身份下 app_process 会因 dalvik-cache 属主 abort；鉴权用 `/proc/net/tcp` 完整四元组反查 socket 属主 uid，**拒绝 TIME_WAIT(06)**（uid 恒 0 会被误判 root），只认 ESTABLISHED/FIN_WAIT1/FIN_WAIT2；策略 `/data/adb/zcodesu/policy` 默认拒绝第三方 app，管理器 uid 缓存按 packages.list mtime 失效；支持多行/超长 `CMDRAW`、`-c/-l/-s/0/--`；更新 dex 后须清 `/data/dalvik-cache/*/system@etc@zcode-su@su.{dex,vdex}`，install-su.sh 会清缓存并热重启校验）+ **Root 管理器** `root-manager/`（`com.zcode.sumgr`，列表点选允许/拒绝，写入用 `ZCODE_POLICY_OK` 回执校验）；`su -c id` → uid=0，**没有** Magisk 模块/Zygisk/隐藏）、recovery 恢复脚本。**recovery 分区现为官方 A92**（TWRP 已移除；TWRP 镜像备份已移出仓库（只留 sha256，见系统维护 README），本体在私有备份）。**无 fastboot**：`adb reboot bootloader` 直接回 Android，刷 boot 没有回滚手段。
 - `OPPO手表-模块链路/` — 自写 Magisk 风格模块链路 `zmod`（不刷 Magisk 的替代方案）：`/system/bin/zmod` + `/system/etc/init/zmod.rc`（init 在 `post-fs-data` 用 `timeout 90` 执行 `zmod boot-early`，`sys.boot_completed=1` 再起 `zmod_late` 跑 `boot-late`）；模块放 `/data/adb/modules/<id>/`（`module.prop` + `system/`/`vendor/` + `post-fs-data.sh`/`service.sh`/`customize.sh`/`uninstall.sh` + `disable`/`remove`/`skip_mount`）。覆盖是 systemless：已有文件直接 bind，新增条目才镜像目录（tmpfs staging 到 `/data/adb/zmod/stage`，再用 `busybox mount -o rbind` 覆盖；toybox rbind 不带子挂载）。管理器 `com.zcode.zmod`（标签「模块链路」）可列表/启停/长按移除/看日志/从 `/sdcard/zmod|Download` 装 zip。急救：`zmod safe on`（`/data/adb/zmod/safe`）下次开机跳过全部模块；`zmod unmount` 立即拆掉当前所有覆盖。实测已验证运行时挂载/卸载、重启自动挂载+两阶段脚本、remove 清理。
 - `OPPO手表-eSIM开通/` — 自建 eSIM 开通链路（**下载与 ES10 管理均已跑通，只差真实激活码**）。`esim.sh` + `tools/heyagent.dex`（root 辅助器，把带枚举的 Intent 投给 HeyLPA 的 `AgentService` 下载 profile，直连 SM-DP+，不走 OPPO 云）+ `app/`（priv-app `com.zcode.esimctl`，走 Telephony logical channel 发 ES10 APDU）。EID `89033023426100000000012174369221`，芯片 ST33G1M2，当前空白卡。
 - `OPPO手表-AI聊天/` — 深聊 DeepChat `com.zcode.deepchat`：OpenAI 兼容多供应商的手表客户端（每条模型自带 模型 ID/Base URL/Key，默认 DeepSeek Flash+Pro，key 留空回落主 Key），流式聊天 / 深度思考流式展开 / 语音输入（`/v1/tools/asr`）/ 朗读（`/v1/tools/tts`，固定走 DeepSeek 官方）/ SQLite 多会话 / 输入栏「联网」开关（免费 Bing 抓取，可选 Tavily/博查；结果 ≤5 条、120 字、1.2KB，作为 `system` 消息只贴本轮末尾，永不进历史）。**普通 /data 应用，原生 View 手绘「声呐手记」（深色默认，无 AndroidX/Gradle），APK ≈150KB**。构建 `cd OPPO手表-AI聊天/app && ./build.sh`，安装 `cd OPPO手表-AI聊天 && ./install.sh`。聊天体已按 UTF-8 封顶 20KB、ASR 失败自动重试 3 次；官方 TTS 的流式 WAV 需补正 RIFF 长度否则 MediaPlayer 报错。上下文缓存：请求带 `stream_options.include_usage`，回答下方显示命中率；历史窗口整 8 条一档前移以保持前缀稳定（实测缓存单元 512 tokens）。UI 关键结构：助手走左侧 2dp 声呐线 + 开放文本，用户才用气泡；输入栏只有会变形的动作键（空=麦克风/有字=发送/生成中=停止）；思考过程默认展开逐字流式，正文开始自动收起；点麦克风会先停掉朗读；设置底部开发者卡片=声呐环头像 + 7 格信号点（2.5s 清零），第 7 格脉冲进入 `SonarEchoActivity`（深海回响彩蛋），长按复制诊断信息。系统提示词 657 tokens：客观/完整/简洁/中立/诚实，明确无实时、图片/文件、工具调用能力；稳定前缀第二次请求缓存 512/691。
@@ -23,7 +23,7 @@
 
 ```
 # WiFi 认证应用：构建 / 安装 / 卸载
-cd OPPO手表-WiFi认证修复/app && ./build.sh   # 产物 captive-bridge.apk，签名用 app/debug.keystore（不能换，否则冲突）
+cd OPPO手表-WiFi认证修复/app && ./build.sh   # 产物 captive-bridge.apk，签名 keystore 不进仓库（KEYSTORE 环境变量或本地 app/debug.keystore；换签名与已装版冲突，需先卸载）
 ./install.sh    # 需 root：写 /system/priv-app/CaptiveBridge/ 并自动重启手表生效
 ./revert.sh     # 删 /system 中的应用并恢复 captive_portal_mode=1
 
@@ -31,7 +31,7 @@ cd OPPO手表-WiFi认证修复/app && ./build.sh   # 产物 captive-bridge.apk�
 cd OPPO手表-省电调度 && ./power.sh smooth
 
 # FanQie Downloader：构建 / 安装
-cd OPPO手表-番茄下载/app && ./build.sh   # 产物 fanqie-watch.apk，app/debug.keystore 签名
+cd OPPO手表-番茄下载/app && ./build.sh   # 产物 fanqie-watch.apk，本地 keystore 签名（不进仓库）
 cd .. && ./install.sh                    # adb install -r 并启动
 
 # 深聊 DeepChat：构建 / 安装（普通应用，无需 root）
@@ -94,7 +94,7 @@ cd OPPO手表-eSIM开通 && ./install.sh          # 装 priv-app（需 root，�
    - 非 exported Activity 用 root adb 启动调试；设置页开发者卡片连点 7 次触发彩蛋游戏，最高分在 `egg_best`。
 
 10. **走自建 su 的 app 必须声明 `android.permission.INTERNET`**：`/system/bin/su` 是 `toybox nc` 连 `127.0.0.1:54321`，没有网络权限时 socket 创建被拒，表现为「点了没反应、状态读不到」。另外 **app 身份下 `app_process` 不可用**（ART 改不了 dalvik-cache 属主会 abort），所以 su 客户端只能是 shell，不要试图改回 Java。
-11. **不要在这台表上刷 Magisk/APatch/KernelSU**：bootloader 虽解锁（`verifiedbootstate=orange`），但**没有 fastboot**（`adb reboot bootloader` 直接回 Android），且 boot.img 的 ramdisk 在页对齐后有 960 字节空洞，`magiskboot` 解析会 `invalid gzip header`。刷 boot 失败没有任何回滚手段。原厂 boot 备份在 `OPPO手表-系统维护/magisk-backup/boot-orig.img`，仅作留档。
+11. **不要在这台表上刷 Magisk/APatch/KernelSU**：bootloader 虽解锁（`verifiedbootstate=orange`），但**没有 fastboot**（`adb reboot bootloader` 直接回 Android），且 boot.img 的 ramdisk 在页对齐后有 960 字节空洞，`magiskboot` 解析会 `invalid gzip header`。刷 boot 失败没有任何回滚手段。原厂 boot 备份已移出仓库（`magisk-backup/README.md` 只留 sha256），本体在私有备份，仅作留档。
 
 12. **自写模块链路（`OPPO手表-模块链路/`）**：
    - 模块覆盖只 bind 不动 `/system`；`system/`→`/system`，`system/vendor/` 与 `vendor/`→`/vendor`。只有需要“新增目录项”的目录才做 tmpfs 镜像（`/data/adb/zmod/stage/sN` + `busybox mount -o rbind`，**不能用 toybox `-o rbind`**，它不带子挂载；镜像原条目要逐个 bind）。`mount` 的 autodetect 在 toybox 下可直接 `mount src dst`。

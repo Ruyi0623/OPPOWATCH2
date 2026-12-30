@@ -12,7 +12,7 @@ OPPO手表-WiFi认证修复/
 ├── app/                   手表端应用（包名 com.zcode.captivebridge）
 │   ├── AndroidManifest.xml
 │   ├── build.sh           重新构建 APK
-│   ├── debug.keystore     调试签名（重装必须用同一个）
+│   ├── debug.keystore     本地调试签名（不进仓库；重装必须用同一个）
 │   ├── captive-bridge.apk 已构建、已安装到手表 /system
 │   └── src/com/zcode/captivebridge/
 └── tools/
@@ -86,7 +86,7 @@ adb shell chcon u:object_r:system_file:s0 /system/priv-app/CaptiveBridge/Captive
 adb reboot
 ```
 
-APK 使用 `app/debug.keystore` 签名。换签名需要先删掉
+APK 使用本地 keystore 签名（`KEYSTORE` 环境变量或 `app/debug.keystore`，不进仓库；缺失时 build.sh 生成新的并警告）。换签名需要先删掉
 `/system/priv-app/CaptiveBridge/` 再重启，然后重新按上面步骤安装。
 
 ## 已验证（2026-11-22 重启测试）

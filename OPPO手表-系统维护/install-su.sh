@@ -70,6 +70,13 @@ done
 if [ "$OK" -eq 1 ]; then
   echo "== 已生效：init.svc.zcodesu=$("$ADB" shell getprop init.svc.zcodesu | tr -d '\r')"
   echo "   $("$ADB" shell 'su -c id' | tr -d '\r')"
+  # 退出码回传校验（CMD2 协议）：su -c 'exit 3' 应以 3 退出
+  "$ADB" shell "su -c 'exit 3'" >/dev/null 2>&1 && SU_RC=0 || SU_RC=$?
+  if [ "$SU_RC" -eq 3 ]; then
+    echo "   退出码回传 OK（su -c 'exit 3' -> 3）"
+  else
+    echo "   !! 退出码回传异常：su -c 'exit 3' -> $SU_RC（期望 3；adb shell 本身也可能不透传退出码）" >&2
+  fi
 else
   echo "== 热重启后 su 校验失败，需要重启手表" >&2
 fi
