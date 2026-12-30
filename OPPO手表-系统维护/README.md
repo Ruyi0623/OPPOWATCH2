@@ -59,7 +59,15 @@ adb reboot
 - `/system/bin/su` 是**纯 shell 客户端**（`toybox nc`）。**不能用 app_process 做客户端**：
   app 身份下 ART 改不了 dalvik-cache 属主，直接 abort；
   支持 `-c CMD`、交互 shell、`-l/-`、`-s`（忽略）、`-v/--version`、`su 0 cmd`、`--`；
-  多行或超过 3000 字符的命令走 `CMDRAW` 协议，不再被行截断；
+  多行或超过 3000 字符的命令走 `CMDRAW2` 协议，不再被行截断；
+  客户端用 `CMD2`/`CMDRAW2`/`SHELL2` 协议，守护进程在输出末尾回传
+  退出码行，`su -c 'exit 3'; echo $?` 输出 3（拒绝/超限为 126，
+  守护进程未运行或对端是旧版时为 125）；新客户端与新守护进程须配套
+  部署（install-su.sh 两端一起装），旧客户端仍可连接但拿不到退出码；
+  客户端不再给 `nc` 加 `-w 5`（那会掐断长时间无输出的命令），守护进程
+  对第一行（10s）与 CMDRAW 正文（30s 空闲）设读超时、命令执行后不设
+  超时，并用有界线程池处理连接；第一行超过 64KiB 或 CMDRAW 正文
+  超过 1MiB 时明确报错拒绝执行，绝不截断后执行；
   `su -c` 的命令经 `HOME=/`、`USER/LOGNAME=root`、`SHELL=/system/bin/sh` 环境运行；
 - 鉴权：守护进程拿客户端端口去 `/proc/net/tcp` 反查**完整四元组**
   （`0100007F:<port> → 0100007F:D431`）并校验状态为 ESTABLISHED/FIN_WAIT1/FIN_WAIT2
@@ -101,8 +109,9 @@ adb shell run-as <某个未允许的调试包> su -c id   # 应输出 permission
   DenyList；OTA 或恢复出厂会清掉，重跑 `install-su.sh` 即可；
 - 默认策略是**拒绝所有第三方 app**，只有 init/shell/系统进程和管理器免检；
   要放行谁就在管理器里点一下；
-- `su -c` 不传递子命令退出码（TCP 连接无退出状态通道，`nc` 正常结束即 0）；
-  需要判断结果请让命令把状态写到 stdout/文件；
+- `su -c` 传递子命令退出码（协议见上）；为剥离退出码行，输出按行
+  转发并保留两行延迟，面向文本输出——二进制输出请在命令内部重定向
+  到文件，不要经 su 的 stdout 回传；
 - Shizuku 已验证：`Starting with root...` 通过 `su` 起服务，`shizuku_server`
   以 root 运行，商店（`com.qx.wysappmarket`）的静默安装可用。
 
@@ -117,8 +126,18 @@ adb shell run-as <某个未允许的调试包> su -c id   # 应输出 permission
 
 **当前分区 sha256**：`785dffd17825e82cdce481ef1148d927dda76d4b434fb4d173be4c1a3a880c82`
 
-**TWRP 备份**：`twrp-recovery-backup-20261209.img`（sha256 `f45fe4b1…`），
-是刷回官方前从 recovery 分区原样 dd 出来的，需要 TWRP 时用同样方式写回。
+**TWRP 备份**：`twrp-recovery-backup-20261209.img`（64MiB，
+sha256 `f45fe4b1225b1f2d0f62cae6fe44d66d84db746b2696dd00625ddd74a52104b4`），
+是刷回官方前从 recovery 分区原样 dd 出来的。分区镜像体积大，
+**已从仓库移除**（`.gitignore` 忽略该目录下的 `*.img`），本体应放在
+私有备份或 Releases，仓库只保留本节的校验值；需要 TWRP 时从私有
+备份取回镜像、先核对 sha256，再用同样方式写回。原厂 boot 备份
+`magisk-backup/boot-orig.img`（32MiB，sha256
+`12fe2a3ea6d969cbfb081c7dd1a0d8a9779ed3f8ef80bb33c0a5d2e622dc25cb`）
+同理已移出仓库，见 `magisk-backup/README.md`。
+注意：从当前仓库树删除不等于从 Git 历史删除，历史里仍有旧镜像与
+旧 keystore；是否用 `git filter-repo` 清理历史（会改写提交历史、
+需通知协作者重新克隆）由维护者决定。
 
 **恢复官方 recovery**：
 
@@ -130,7 +149,7 @@ adb shell run-as <某个未允许的调试包> su -c id   # 应输出 permission
 
 ```
 adb root
-adb push twrp-recovery-backup-20261209.img /data/local/tmp/twrp.img
+adb push /path/to/private-backup/twrp-recovery-backup-20261209.img /data/local/tmp/twrp.img
 adb shell 'dd if=/data/local/tmp/twrp.img of=/dev/block/bootdevice/by-name/recovery bs=4096 && sync'
 ```
 

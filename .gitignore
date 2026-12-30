@@ -4,3 +4,13 @@
 *.class
 __pycache__/
 .DS_Store
+
+# 签名密钥绝不进仓库：build.sh 从 KEYSTORE 环境变量或本地
+# debug.keystore 读取，缺失时生成本地 debug keystore 并警告。
+*.keystore
+*.jks
+
+# 分区镜像不进仓库（体积大且含设备备份）：只保留 README 中的
+# SHA-256 校验值，镜像本体放私有备份 / Releases。
+OPPO手表-系统维护/*.img
+OPPO手表-系统维护/magisk-backup/*.img

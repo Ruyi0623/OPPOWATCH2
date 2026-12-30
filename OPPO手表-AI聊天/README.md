@@ -151,7 +151,7 @@ OPPO手表-AI聊天/
 └── app/
     ├── AndroidManifest.xml
     ├── build.sh                aapt2 + javac + d8 + apksigner
-    ├── debug.keystore
+    ├── debug.keystore         本地签名（不进仓库，缺失时 build.sh 生成并警告）
     ├── deepchat-watch.apk      构建产物
     ├── res/                    颜色令牌（values / values-night）、图标、字符串
     └── src/com/zcode/deepchat/

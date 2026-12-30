@@ -66,7 +66,7 @@ OPPO手表-番茄下载/
 └── app/
     ├── AndroidManifest.xml
     ├── build.sh               构建（aapt2 + javac + d8 + apksigner）
-    ├── debug.keystore         调试签名
+    ├── debug.keystore         本地调试签名（不进仓库）
     ├── fanqie-watch.apk       构建产物
     └── src/com/zcode/fanqie/
         ├── SplashActivity     启动图动画

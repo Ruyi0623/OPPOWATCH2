@@ -26,7 +26,7 @@
 
 - **ShellRoot**：位于 `OPPO手表-系统维护/su-daemon/`。init 以 root 身份运行 `zcode.SuDaemon` 并监听 `127.0.0.1:54321`；`/system/bin/su` 为基于 `toybox nc` 的纯 shell 客户端；守护进程通过 `/proc/net/tcp` 中的完整四元组反查客户端 uid 完成鉴权，默认拒绝第三方应用，策略文件为 `/data/adb/zcodesu/policy`。
 - **zmod 模块链路**：模块存放于 `/data/adb/modules/<id>/`。系统在开机 `post-fs-data` 阶段通过 bind 挂载或 tmpfs 镜像覆盖 `/system` 与 `/vendor`，不修改系统分区中的原始文件；提供 `zmod safe on` 与 `zmod unmount` 作为应急恢复手段。
-- **低电守护与 recovery**：电量不高于 5% 且未接入充电器时，执行 `sync` 后受控关机；仓库同时保留官方 recovery 恢复脚本及 TWRP、boot 分区镜像备份。
+- **低电守护与 recovery**：电量不高于 5% 且未接入充电器时，执行 `sync` 后受控关机；仓库保留官方 recovery 恢复脚本，TWRP、boot 分区镜像已移出仓库（只留 SHA-256 校验值，见系统维护 README）。
 - **网页认证 WiFi 修复**：关闭系统自带的 captive portal 检查，由 persistent priv-app 自行探测网络状态并显示登录 WebView。
 - **eSIM 开通**：profile 下载与 ES10 管理流程均已验证，当前仅缺少可用于实际开通的激活码。
 - **省电调度**：提供 `smooth`、`balanced`、`extreme`、`turbo`、`normal`、`status` 档位，并提供表端控制面板。
@@ -47,7 +47,7 @@
 │   ├── install-su.sh               安装或更新 su
 │   ├── install-lowbat.sh           安装低电守护
 │   ├── restore-stock-recovery.sh   恢复官方 recovery
-│   └── magisk-backup/              boot 备份等留档
+│   └── magisk-backup/              boot 备份校验值说明（镜像本体不在仓库）
 ├── OPPO手表-模块链路/
 │   ├── zmod/                       zmod 主引擎、init rc 与 installer 兼容层
 │   ├── app/                        管理器 com.zcode.zmod
@@ -84,12 +84,16 @@
 - 轻智能模式：运行于独立 MCU 的 RTOS，Android APK 无法在该模式下运行。
 - root：`adb root` 可用。系统原有 `su` 已替换为仓库内的自建实现（`/system/bin/su` 及 init 服务 `zcodesu`）。第三方应用调用 root 前，须将其 uid 加入 `/data/adb/zcodesu/policy` 放行列表，可通过 Root 管理器操作。
 - 系统分区：root 权限下可执行 `mount -o remount,rw /system`，当前设备无 dm-verity 强制校验。
-- 构建环境：
-  - JDK 17：`~/opt/jdk-17.0.21+9`
-  - Android SDK：`~/Android/Sdk`
-  - build-tools：36.0.0
-  - platform：`android-36/android.jar`
+- 构建环境（各 `build.sh` 均可通过环境变量覆盖，不必改脚本）：
+  - JDK 17：`JAVA_HOME`（默认 `~/opt/jdk-17.0.21+9`，存在才用，否则用 PATH 里的 javac）
+  - Android SDK：`ANDROID_SDK_ROOT` / `ANDROID_HOME`（默认 `~/Android/Sdk`）
+  - build-tools：`ANDROID_BUILD_TOOLS`（默认 `<SDK>/build-tools/36.0.0`）
+  - platform：`ANDROID_PLATFORM_JAR`（默认 `<SDK>/platforms/android-36/android.jar`）
   - adb：`~/Android/Sdk/platform-tools/adb`
+  - 签名 keystore 不进仓库：`KEYSTORE` / `KEYSTORE_PASS` / `KEY_PASS` / `KEY_ALIAS`
+    环境变量或各 App 目录下的本地 `debug.keystore`（已被 `.gitignore` 忽略）；
+    缺失时 build.sh 生成本地 debug keystore 并警告——新签名与已装版本不同，
+    覆盖安装会被拒，需先卸载旧版或恢复私有 keystore。
 - 所有脚本均支持通过 `ADB=/path/to/adb` 环境变量覆盖 adb 路径。
 
 ## 安装与使用

@@ -6,9 +6,10 @@
 # 461098e5b37a03054a57cfb779591cbcbbfd7ec2 is what /system/bin/install-recovery.sh
 # checks, and its AVB recovery_id matches ro.expect.recovery_id.
 #
-# The TWRP image that was on the watch is kept in this directory as
-# twrp-recovery-backup-20261209.img (sha256 f45fe4b1...), flash it back the
-# same way if you need TWRP again.
+# The TWRP image that was on the watch (twrp-recovery-backup-20261209.img,
+# sha256 f45fe4b1225b1f2d0f62cae6fe44d66d84db746b2696dd00625ddd74a52104b4)
+# is no longer kept in this repository; take it from the private backup,
+# verify the hash, and flash it back the same way if you need TWRP again.
 set -euo pipefail
 
 IMG="${1:?用法: $0 /path/to/recovery_原厂_A92.img}"
