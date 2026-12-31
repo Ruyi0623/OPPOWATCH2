@@ -56,6 +56,6 @@ jobs:
       - name: Build su.dex
         working-directory: OPPO手表-系统维护/su-daemon
         run: |
-          ./build.sh
+          bash ./build.sh
           test -s su.dex
           sha256sum su.dex
