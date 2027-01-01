@@ -14,6 +14,7 @@
 
 | 项目 | 主要组件 / 包名 | 功能说明 |
 | --- | --- | --- |
+| [OPPO手表-一键Root](./OPPO手表-一键Root/README.md) | — | 前置步骤：fastrpc 漏洞链一键永久 Root（并入 lokkl-LZY/oppowatch2-root，Apache-2.0；面向 OW20W1 A.89/A.92，含 boot/TWRP 镜像） |
 | [OPPO手表-系统维护](./OPPO手表-系统维护/README.md) | `zcodesu`、`com.zcode.sumgr` | ShellRoot 自建 su 守护进程、Root 管理器、低电守护、官方 recovery 恢复脚本及 boot 分区备份 |
 | [OPPO手表-模块链路](./OPPO手表-模块链路/README.md) | `com.zcode.zmod` | zmod：Magisk 风格 systemless 模块链路，支持开机两阶段脚本、模块启停、日志查看与 zip 安装 |
 | [OPPO手表-WiFi认证修复](./OPPO手表-WiFi认证修复/README.md) | `com.zcode.captivebridge` | 修复网页认证 WiFi 被系统断网的问题，以 persistent priv-app 形式运行 |
