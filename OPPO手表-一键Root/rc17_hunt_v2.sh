@@ -78,7 +78,8 @@ startup_clean(){
   S ': > /data/local/tmp/root_proof.txt' >/dev/null 2>&1
   S 'rm -f /cache/root_proof.txt' >/dev/null 2>&1
   S 'logcat -c' >/dev/null 2>&1
-  [ -n "$(S 'test -s /cache/root_proof.txt && echo yes')" = "yes" ] && say "  note: /cache/root_proof.txt is root-owned; the guard uses mtime freshness (V2-7)"
+  proof_yes=$(S 'test -s /cache/root_proof.txt && echo yes')
+  [ "$proof_yes" = "yes" ] && say "  note: /cache/root_proof.txt is root-owned; the guard uses mtime freshness (V2-7)"
   mkdir -p old_logs evidence
   ts=$(date +%Y%m%d_%H%M%S)
   for f in rc17_log.txt rc17_launch.log rc17_heartbeat.txt auto_root_hunt.log rc17_singleton.log; do
