@@ -99,6 +99,8 @@
 
 ## 工具使用全流程
 
+全平台统一入口在 `tools/`：Linux / macOS 用 `./tools/watch2.sh <命令>`，Windows 用 `tools\watch2.bat <命令>`（或 `watch2.ps1`，安装类脚本经 Git Bash 执行）。命令：`root`、`su`、`lowbat`、`zmod`、`wifi`、`power <档位>`、`fanqie`、`ai`、`esim`、`verify`。下面的分步说明与入口命令一一对应。
+
 从一台原厂手表到全套工具可用，按以下顺序操作。每一步的细节见对应子项目 README。
 
 ### 第 0 步：准备
