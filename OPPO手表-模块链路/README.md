@@ -18,6 +18,7 @@ OPPO手表-模块链路/
 ├── examples/zmod-demo/ # 示例模块（新增 /system/etc/zmod_demo.txt + 两个开机脚本）
 ├── app/                # 管理器 APK 源码：com.zcode.zmod（手写 Material3 深色）
 ├── zygisk/             # Zygisk 兼容加载器（libzygisk.so、构建/安装/恢复脚本、测试模块）
+├── lsposed/            # LSPosed v1.9.2 框架（基于 zygisk，适配脚本、安装/恢复脚本与测试模块）
 ├── install-zmod.sh     # 装 /system 组件（需 adb root，重启后生效）
 ├── install-module.sh   # 从电脑推送并安装模块 zip
 └── install.sh          # 安装管理器 app 并自动放行 su uid
@@ -56,11 +57,15 @@ OPPO手表-模块链路/
 | `remove` | 存在则下次开机清理（管理器长按移除） |
 | `skip_mount` | 存在则只跑脚本、不挂载 system/vendor |
 
-不支持：`resetprop`、`magisk` 命令、Xposed/Riru、`sepolicy.rule`（当前 Permissive 无意义）、目录 `.replace` 整体替换、overlayfs（内核无）。模块脚本里调 `busybox`/`toybox` 可用（`/vendor/bin/busybox` 自带 unzip/awk 等）。
+不支持：`resetprop`、`magisk` 命令、Riru、`sepolicy.rule`（当前 Permissive 无意义）、目录 `.replace` 整体替换、overlayfs（内核无）。模块脚本里调 `busybox`/`toybox` 可用（`/vendor/bin/busybox` 自带 unzip/awk 等）。Xposed 通过 `lsposed/` 子项目（基于 `zygisk/`）支持。
 
 ### Zygisk 模块（可选）
 
 `zygisk/` 子项目提供自写的 Zygisk 兼容加载器：模块把标准 Zygisk `.so`（API v5 已验证，v1–v4 按 ABI 兼容、未回归，`armeabi-v7a`）放在 `/data/adb/modules/<id>/zygisk/armeabi-v7a.so`，开机后由 `libzygisk.so` 在 zygote fork 出的每个 app / `system_server` 进程里执行 `onLoad`、`pre*Specialize`、`post*Specialize`。它不依赖 zmod 的挂载：单独用 `zygisk/install-zygisk.sh` 安装、`zygisk/restore-zygisk.sh` 还原；`disable`/`remove` 与 `zmod safe`（`/data/adb/zmod/safe`）同样生效。详见 [zygisk/README.md](./zygisk/README.md)。
+
+### LSPosed / Xposed 框架（可选）
+
+`lsposed/` 子项目在 `zygisk/` 之上安装官方 **LSPosed v1.9.2 (7024)**（官方最后支持 Android 8.1 的版本），模块目录 `/data/adb/modules/zygisk_lsposed/`，管理器为普通应用 `org.lsposed.manager`。`post-fs-data.sh` 用 `/vendor/bin/busybox unshare -m` 提前启动 daemon 并 `setprop dalvik.vm.dex2oat-flags --inline-max-code-units=0`；`service.sh` 只做兜底。实测应用进程 Xposed hook 正常（测试模块在 `com.zcode.deepchat` 成功 hook `Activity.onCreate`）；Vector v2.2 在本机 32 位 Android 8.1 上会导致 system_server 在 `WifiNative.registerNatives` 崩溃，未采用。详见 [lsposed/README.md](./lsposed/README.md)。
 
 ### 覆盖挂载实现
 
@@ -97,6 +102,9 @@ cd OPPO手表-模块链路 && ./install-module.sh module.zip
 
 # Zygisk 兼容加载器（需 adb root；重启生效；恢复用 ./zygisk/restore-zygisk.sh）
 cd OPPO手表-模块链路/zygisk && ./build.sh && ./install-zygisk.sh [--with-test] [--reboot]
+
+# LSPosed v1.9.2（依赖上面的 Zygisk 加载器；需 adb root；重启生效；恢复用 ./lsposed/restore-lsposed.sh）
+cd OPPO手表-模块链路/lsposed && ./install-lsposed.sh [--reboot] [--no-manager]
 
 # 表端 CLI（root shell 或 su）
 zmod list [--porcelain]     # 模块列表
@@ -135,3 +143,4 @@ cd examples/zmod-demo && zip -qr /tmp/zmod-demo.zip . && cd ../..
 - `customize.sh`：`ui_print`/`set_perm`/`set_perm_recursive` 生成文件并落盘成功。
 - 管理器 app：列表/切换启停/长按移除/日志弹窗/安装弹窗/空状态均实机验证；从 app 经 su 安装 zip 后模块文件权限为 644/755。
 - Zygisk 兼容加载器（`zygisk/`）：真实重启后注入 zygote，API v5 测试模块在 `system_server` 与全部启动应用完成 `onLoad`/`pre`/`post`，companion 返回 uid=0，`exemptFd`/模块目录 fd/companion socket 跨 specialization 存活；详见 [zygisk/README.md](./zygisk/README.md)。
+- LSPosed（`lsposed/`）：官方 v1.9.2 真实重启后正常启动（系统无 crash，`lspd` 存活），管理器正常打开并识别模块；测试模块 `com.zcode.vectortest` 在 `com.zcode.deepchat` 完成 `HANDLE_LOAD`/`HOOK_INSTALLED`/`HOOKED_ONCREATE`（`SplashActivity` 与 `ChatActivity`）；`getprop dalvik.vm.dex2oat-flags` 为 `--inline-max-code-units=0`。Vector v2.2 (3080) 在本机 32 位 Android 8.1 上注入 system_server 后于 `WifiNative.registerNatives` 崩溃，已弃用；详见 [lsposed/README.md](./lsposed/README.md)。
