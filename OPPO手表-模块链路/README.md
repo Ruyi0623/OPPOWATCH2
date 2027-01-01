@@ -17,6 +17,7 @@ OPPO手表-模块链路/
 │   └── installer.sh    # customize.sh 兼容层（/system/etc/zmod/installer.sh）
 ├── examples/zmod-demo/ # 示例模块（新增 /system/etc/zmod_demo.txt + 两个开机脚本）
 ├── app/                # 管理器 APK 源码：com.zcode.zmod（手写 Material3 深色）
+├── zygisk/             # Zygisk 兼容加载器（libzygisk.so、构建/安装/恢复脚本、测试模块）
 ├── install-zmod.sh     # 装 /system 组件（需 adb root，重启后生效）
 ├── install-module.sh   # 从电脑推送并安装模块 zip
 └── install.sh          # 安装管理器 app 并自动放行 su uid
@@ -55,7 +56,11 @@ OPPO手表-模块链路/
 | `remove` | 存在则下次开机清理（管理器长按移除） |
 | `skip_mount` | 存在则只跑脚本、不挂载 system/vendor |
 
-不支持：`resetprop`、`magisk` 命令、Zygisk/Xposed/Riru、`sepolicy.rule`（当前 Permissive 无意义）、目录 `.replace` 整体替换、overlayfs（内核无）。模块脚本里调 `busybox`/`toybox` 可用（`/vendor/bin/busybox` 自带 unzip/awk 等）。
+不支持：`resetprop`、`magisk` 命令、Xposed/Riru、`sepolicy.rule`（当前 Permissive 无意义）、目录 `.replace` 整体替换、overlayfs（内核无）。模块脚本里调 `busybox`/`toybox` 可用（`/vendor/bin/busybox` 自带 unzip/awk 等）。
+
+### Zygisk 模块（可选）
+
+`zygisk/` 子项目提供自写的 Zygisk 兼容加载器：模块把标准 Zygisk `.so`（API v1–v5，`armeabi-v7a`）放在 `/data/adb/modules/<id>/zygisk/armeabi-v7a.so`，开机后由 `libzygisk.so` 在 zygote fork 出的每个 app / `system_server` 进程里执行 `onLoad`、`pre*Specialize`、`post*Specialize`。它不依赖 zmod 的挂载：单独用 `zygisk/install-zygisk.sh` 安装、`zygisk/restore-zygisk.sh` 还原；`disable`/`remove` 与 `zmod safe`（`/data/adb/zmod/safe`）同样生效。详见 [zygisk/README.md](./zygisk/README.md)。
 
 ### 覆盖挂载实现
 
@@ -90,6 +95,9 @@ cd .. && ./install.sh
 # 安装模块 zip（电脑侧；或直接放 /sdcard/zmod/ 用 app 安装）
 cd OPPO手表-模块链路 && ./install-module.sh module.zip
 
+# Zygisk 兼容加载器（需 adb root；重启生效；恢复用 ./zygisk/restore-zygisk.sh）
+cd OPPO手表-模块链路/zygisk && ./build.sh && ./install-zygisk.sh [--with-test] [--reboot]
+
 # 表端 CLI（root shell 或 su）
 zmod list [--porcelain]     # 模块列表
 zmod status                 # safe/挂载/日志摘要
@@ -111,7 +119,7 @@ cd examples/zmod-demo && zip -qr /tmp/zmod-demo.zip . && cd ../..
 
 ## 安全与恢复
 
-- **安全模式**：`touch /data/adb/zmod/safe`（或 `zmod safe on`、app 里点安全模式），下次开机跳过全部模块覆盖和脚本。
+- **安全模式**：`touch /data/adb/zmod/safe`（或 `zmod safe on`、app 里点安全模式），下次开机跳过全部模块覆盖、脚本与 Zygisk 模块加载。
 - **运行时卸载**：`zmod unmount` 拆掉 `/system/*`、`/vendor/*` 下所有覆盖和 staging 挂载，立即恢复原分区视图（已加载进内存的进程不受影响）。
 - **防卡开机**：init 用 `timeout 90` 包住 `boot-early`；模块脚本各自有 10/20s 超时；挂载失败只写日志。
 - **电量约束**：与仓库约定一致——电量 < 15% 不重启；`install-zmod.sh --reboot` 会先检查电量。
@@ -126,3 +134,4 @@ cd examples/zmod-demo && zip -qr /tmp/zmod-demo.zip . && cd ../..
 - `remove` 标记重启清理：两个测试模块目录被删除、覆盖文件消失、无残留挂载，`zcodesu` 与 `zmod_late` 均正常。
 - `customize.sh`：`ui_print`/`set_perm`/`set_perm_recursive` 生成文件并落盘成功。
 - 管理器 app：列表/切换启停/长按移除/日志弹窗/安装弹窗/空状态均实机验证；从 app 经 su 安装 zip 后模块文件权限为 644/755。
+- Zygisk 兼容加载器（`zygisk/`）：真实重启后注入 zygote，API v5 测试模块在 `system_server` 与全部启动应用完成 `onLoad`/`pre`/`post`，companion 返回 uid=0，`exemptFd`/模块目录 fd/companion socket 跨 specialization 存活；详见 [zygisk/README.md](./zygisk/README.md)。

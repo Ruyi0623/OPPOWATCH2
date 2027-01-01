@@ -52,6 +52,14 @@ cd OPPO手表-模块链路
 
 急救：`zmod safe on` 下次开机跳过全部模块；`zmod unmount` 立即拆掉所有覆盖。
 
+同一目录的 `zygisk/` 子项目提供 Zygisk 兼容加载器（可选，需 Android NDK 构建）：
+
+```bash
+cd OPPO手表-模块链路/zygisk
+./build.sh
+./install-zygisk.sh --reboot   # 恢复用 ./restore-zygisk.sh --reboot
+```
+
 ## 第 4 步：按需安装其余工具
 
 | 工具 | 入口命令 | 手动命令 | 说明 |
