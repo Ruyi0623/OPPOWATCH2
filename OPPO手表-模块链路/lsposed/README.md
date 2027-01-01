@@ -4,7 +4,8 @@
 
 - 选用 **官方 LSPosed v1.9.2 (7024) zygisk 版**：官方最后一个支持 Android 8.1 的版本（v2.2.3 起安装脚本要求 API >= 28）。
 - 实测可用：zygote/system_server 正常启动，无 crash；应用进程可加载模块并执行 Xposed hook（测试模块在 `com.zcode.deepchat` 成功 hook `Activity.onCreate`）。
-- 依赖：`../zygisk/install-zygisk.sh` 已安装并生效（`/system/lib/libzygisk.so` + `ro.dalvik.vm.native.bridge=libzygisk.so`）、SELinux Permissive、adb root。
+- 依赖：`../zygisk/install-zygisk.sh` 已安装并生效（`/system/lib/libzygisk.so` + `ro.dalvik.vm.native.bridge=libzygisk.so`）、已安装 zmod（`/system/bin/zmod` + `/data/adb/modules/`，daemon 靠 zmod `boot-early` 启动）、SELinux Permissive（非 Permissive 时安装脚本拒绝执行）、adb root。主机需 `sha256sum` 与 `unzip`。
+- NOTICE：LSPosed 为 GPL-3.0 项目，上游 https://github.com/LSPosed/LSPosed ；本目录仅含适配脚本与文档，不分发上游二进制（安装时从官方 Release 下载并校验 SHA-256）。`test-module/stubs/` 为手写编译期 Xposed API 桩，非上游源码，不打进 APK。
 
 ## 为什么不使用 Vector（JingMatrix 的 LSPosed 分支）
 
@@ -40,7 +41,7 @@ cd OPPO手表-模块链路/zygisk && ./install-zygisk.sh --reboot
 # 安装 LSPosed v1.9.2（需 adb root，电量 < 15% 拒绝重启）
 cd ../lsposed && ./install-lsposed.sh --reboot
 
-# 卸载（不删 Zygisk 加载器）
+# 卸载（不删 Zygisk 加载器；会删除 /data/adb/lspd，作用域配置丢失，lspd.bak-* 备份保留）
 ./restore-lsposed.sh --reboot
 ./restore-lsposed.sh --uninstall-manager --reboot
 ```
@@ -49,8 +50,8 @@ cd ../lsposed && ./install-lsposed.sh --reboot
 
 1. 校验安装包 SHA-256（`0ebc6bcb465d1c4b44b7220ab5f0252e6b4eb7fe43da74650476d2798bb29622`），只解包 API 27 所需文件，不执行官方 `customize.sh`（依赖 Magisk 环境）；
 2. 生成适配 zmod 的 `post-fs-data.sh` / `service.sh`（见下）；
-3. 推送到 `/data/adb/modules/zygisk_lsposed/`，目录/可执行位归一化；
-4. 清空旧 `/data/adb/lspd`，关闭 `/data/adb/zmod/safe`（否则 zmod 与 Zygisk 加载器都会跳过模块）；
+3. 先推送到临时目录 `zygisk_lsposed.tmp` 并校验关键文件齐全，再原子替换 `/data/adb/modules/zygisk_lsposed/`（失败保留旧模块），目录/可执行位归一化；
+4. 旧 `/data/adb/lspd` 改名备份为 `/data/adb/lspd.bak-<日期时间>`（模块启用状态/作用域配置在其中，重装后需在管理器重新勾选，或手动把备份改回）；检测到 `/data/adb/zmod/safe` 会醒目警告后关闭（这会重新启用全部模块）；
 5. `adb install -r` 安装管理器 `org.lsposed.manager`（`--no-manager` 可跳过）。
 
 ## 模块布局

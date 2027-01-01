@@ -61,7 +61,7 @@ OPPO手表-模块链路/
 
 ### Zygisk 模块（可选）
 
-`zygisk/` 子项目提供自写的 Zygisk 兼容加载器：模块把标准 Zygisk `.so`（API v5 已验证，v1–v4 按 ABI 兼容、未回归，`armeabi-v7a`）放在 `/data/adb/modules/<id>/zygisk/armeabi-v7a.so`，开机后由 `libzygisk.so` 在 zygote fork 出的每个 app / `system_server` 进程里执行 `onLoad`、`pre*Specialize`、`post*Specialize`。它不依赖 zmod 的挂载：单独用 `zygisk/install-zygisk.sh` 安装、`zygisk/restore-zygisk.sh` 还原；`disable`/`remove` 与 `zmod safe`（`/data/adb/zmod/safe`）同样生效。详见 [zygisk/README.md](./zygisk/README.md)。
+`zygisk/` 子项目提供自写的 Zygisk 兼容加载器：模块把标准 Zygisk `.so`（API v5 与 v2 已验证，v4 已加载验证，v1/v3 按 ABI 兼容未回归，`armeabi-v7a`）放在 `/data/adb/modules/<id>/zygisk/armeabi-v7a.so`，开机后由 `libzygisk.so` 在 zygote fork 出的每个 app / `system_server` 进程里执行 `onLoad`、`pre*Specialize`、`post*Specialize`。它不依赖 zmod 的挂载：单独用 `zygisk/install-zygisk.sh` 安装、`zygisk/restore-zygisk.sh` 还原；`disable`/`remove` 与 `zmod safe`（`/data/adb/zmod/safe`）同样生效。详见 [zygisk/README.md](./zygisk/README.md)。
 
 ### LSPosed / Xposed 框架（可选）
 

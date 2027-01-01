@@ -2,7 +2,7 @@
 # 在 OPPO Watch OW20W2 上安装 LSPosed v1.9.2（官方最后支持 Android 8.1 的版本）。
 # 依赖：
 #   - 已安装自写 Zygisk 兼容加载器（../zygisk/install-zygisk.sh，重启生效）
-#   - zmod 模块目录（/data/adb/modules/）与 adb root
+#   - 已安装 zmod（/system/bin/zmod 与 /data/adb/modules/，daemon 靠 zmod boot-early 启动）与 adb root
 #   - 主机有 curl/wget、unzip、sha256sum
 # 用法：
 #   ./install-lsposed.sh              安装模块并推送（重启后生效）
@@ -24,6 +24,10 @@ if ! command -v "$ADB" >/dev/null 2>&1; then
   done
 fi
 [ -x "$(command -v "$ADB" 2>/dev/null || true)" ] || { echo "未找到 adb，请设置 ADB 环境变量" >&2; exit 1; }
+
+for tool in sha256sum unzip; do
+  command -v "$tool" >/dev/null 2>&1 || { echo "主机缺少 $tool，请先安装（macOS 可用 brew install coreutils unzip，或设置 LSPOSED_ZIP 仍需 sha256sum 校验）" >&2; exit 1; }
+done
 
 REBOOT=0
 INSTALL_MANAGER=1
@@ -52,9 +56,14 @@ if ! "$ADB" shell '[ -f /system/lib/libzygisk.so ]' || \
   echo "未检测到 Zygisk 兼容加载器。请先运行 ../zygisk/install-zygisk.sh 并重启。" >&2
   exit 1
 fi
+if ! "$ADB" shell '[ -x /system/bin/zmod ] && [ -d /data/adb/modules ]'; then
+  echo "未检测到 zmod（/system/bin/zmod 或 /data/adb/modules 不存在）。LSPosed daemon 靠 zmod boot-early 启动，请先安装 zmod。" >&2
+  exit 1
+fi
 ENFORCE="$("$ADB" shell getenforce 2>/dev/null | tr -d '\r')"
 if [ "$ENFORCE" != "Permissive" ]; then
-  echo "警告：当前 SELinux 为 $ENFORCE；本项目依赖 Permissive。" >&2
+  echo "当前 SELinux 为 $ENFORCE，本项目依赖 Permissive，拒绝安装。" >&2
+  exit 1
 fi
 
 ZIP="${LSPOSED_ZIP:-$TMPDIR/lsposed-v1.9.2-7024-zygisk-release.zip}"
@@ -146,20 +155,47 @@ chmod 644 "$MOD/module.prop" "$MOD/daemon.apk" "$MOD/manager.apk" \
           "$MOD/uninstall.sh" "$MOD/sepolicy.rule" "$MOD/system.prop" \
           "$MOD/framework/lspd.dex" "$MOD/zygisk/armeabi-v7a.so"
 
-echo "== 推送模块到 /data/adb/modules/zygisk_lsposed"
-"$ADB" shell 'rm -rf /data/adb/modules/zygisk_lsposed'
-"$ADB" push "$MOD" /data/adb/modules/ >/dev/null
+echo "== 推送模块到 /data/adb/modules/zygisk_lsposed（临时目录校验后原子替换）"
+# 先 push 到临时目录并校验关键文件，成功才替换旧模块；失败清理临时目录、保留旧模块。
+"$ADB" shell 'rm -rf /data/adb/modules/zygisk_lsposed.tmp /data/adb/modules/zygisk_lsposed.old'
+if ! "$ADB" push "$MOD" /data/adb/modules/zygisk_lsposed.tmp >/dev/null; then
+  "$ADB" shell 'rm -rf /data/adb/modules/zygisk_lsposed.tmp' || true
+  echo "推送失败，旧模块未改动" >&2
+  exit 1
+fi
+# adb push 目录到不存在的目标时会把内容直接放进目标目录；若多套一层则摊平。
+"$ADB" shell 'set -e
+  T=/data/adb/modules/zygisk_lsposed.tmp
+  if [ -d "$T/zygisk_lsposed" ]; then mv "$T/zygisk_lsposed"/* "$T"/ && rmdir "$T/zygisk_lsposed"; fi
+  for f in module.prop daemon daemon.apk manager.apk post-fs-data.sh service.sh framework/lspd.dex zygisk/armeabi-v7a.so; do
+    [ -s "$T/$f" ] || { echo "临时模块缺少 $f" >&2; exit 1; }
+  done
+  chown -R 0:0 "$T"
+  find "$T" -type d -exec chmod 755 {} +
+  find "$T" -type f -exec chmod 644 {} +
+  chmod 755 "$T/daemon" "$T/post-fs-data.sh" "$T/service.sh"' || {
+  "$ADB" shell 'rm -rf /data/adb/modules/zygisk_lsposed.tmp' || true
+  echo "临时模块校验失败，旧模块未改动" >&2
+  exit 1
+}
 "$ADB" shell 'set -e
   M=/data/adb/modules/zygisk_lsposed
-  chown -R 0:0 "$M"
-  find "$M" -type d -exec chmod 755 {} +
-  find "$M" -type f -exec chmod 644 {} +
-  chmod 755 "$M/daemon" "$M/post-fs-data.sh" "$M/service.sh"
-  rm -rf /data/adb/lspd
+  T=/data/adb/modules/zygisk_lsposed.tmp
+  if [ -e "$M" ]; then mv "$M" /data/adb/modules/zygisk_lsposed.old; fi
+  if ! mv "$T" "$M"; then
+    [ -e /data/adb/modules/zygisk_lsposed.old ] && mv /data/adb/modules/zygisk_lsposed.old "$M"
+    exit 1
+  fi
+  rm -rf /data/adb/modules/zygisk_lsposed.old
+  if [ -e /data/adb/lspd ]; then
+    BAK="/data/adb/lspd.bak-$(date +%Y%m%d%H%M%S)"
+    mv /data/adb/lspd "$BAK"
+    echo "旧 /data/adb/lspd 已备份到 $BAK（模块启用状态/作用域配置在其中；如需保留配置请手动合并或改回）"
+  fi
   ls -l "$M" "$M/framework" "$M/zygisk"'
 
 if "$ADB" shell '[ -e /data/adb/zmod/safe ]'; then
-  echo "== 关闭 zmod 安全模式（否则 zmod 与 Zygisk 加载器都会跳过模块）"
+  echo "警告：检测到 zmod 安全模式，正在关闭——这会重新启用全部 zmod/Zygisk 模块（不只是 LSPosed）。若 safe 是因其他模块 bootloop 开启的，重启后可能再次 bootloop。" >&2
   "$ADB" shell '/system/bin/zmod safe off >/dev/null 2>&1 || rm -f /data/adb/zmod/safe'
 fi
 
@@ -172,7 +208,11 @@ echo "== 安装完成，重启后生效（恢复用 ./restore-lsposed.sh）"
 
 if [ "$REBOOT" -eq 1 ]; then
   LEVEL="$("$ADB" shell dumpsys battery | tr -d '\r' | sed -n 's/.*level: //p' | head -1)"
-  if [ -n "$LEVEL" ] && [ "$LEVEL" -lt 15 ] 2>/dev/null; then
+  if [ -z "$LEVEL" ]; then
+    echo "读不到电量，拒绝自动重启，请确认电量充足后手动重启" >&2
+    exit 1
+  fi
+  if [ "$LEVEL" -lt 15 ] 2>/dev/null; then
     echo "电量 ${LEVEL}% < 15%，按约束不重启" >&2
     exit 1
   fi

@@ -1,6 +1,6 @@
 # Zygisk 兼容加载器 — OPPO Watch OW20W2
 
-在无 fastboot、无 Magisk、Android 8.1（API 27）纯 32 位（`ro.zygote=zygote32`）的手表上，自实现的 Zygisk 兼容运行时。通过 Android 原生 NativeBridge 机制把 `libzygisk.so` 注入 zygote，随后在每个应用进程与 `system_server` fork 后、specialization 前后执行标准 Zygisk 模块（API v5 已验证，v1–v4 按 ABI 兼容、未回归，`armeabi-v7a`）。
+在无 fastboot、无 Magisk、Android 8.1（API 27）纯 32 位（`ro.zygote=zygote32`）的手表上，自实现的 Zygisk 兼容运行时。通过 Android 原生 NativeBridge 机制把 `libzygisk.so` 注入 zygote，随后在每个应用进程与 `system_server` fork 后、specialization 前后执行标准 Zygisk 模块（API v5 与 v2 已验证，v4 已加载验证，v1/v3 按 ABI 兼容未回归，`armeabi-v7a`）。
 
 - 依赖设备状态：`adb root` 可用、SELinux Permissive（`getenforce` 为 Permissive）、`/system` 与 `/vendor` 可 remount rw、无 dm-verity 强制校验。
 - 与 `zmod` 共用 `/data/adb/modules/`：模块目录里的 `zygisk/armeabi-v7a.so` 由本加载器加载，`disable`/`remove` 与 `zmod safe`（`/data/adb/zmod/safe`）语义保持一致。
@@ -49,7 +49,7 @@ zygisk/
 | `disable` / `remove` | 存在则跳过 Zygisk 加载（zmod 原有语义） |
 | `zygisk/unloaded` | 加载失败标记（加载器写入，供排查） |
 
-运行时为模块构造 `api_table`（按 `module_abi.api_version` 适配 v1–v3 与 v4/v5 两套布局；v5 已验证，v1–v4 按 ABI 兼容、未回归）：
+运行时为模块构造 `api_table`（按 `module_abi.api_version` 适配 v1–v3 与 v4/v5 两套布局；v5 与 v2 已验证，v4 已加载验证，v1/v3 按 ABI 兼容未回归）：
 
 - `hookJniNativeMethods`：通过 `NativeBridgeRuntimeCallbacks` 读取并替换 JNI 原生方法表。
 - `pltHookRegister` / `pltHookExclude` / `pltHookCommit`：v1/v2 正则路径匹配与 v4 dev/inode 匹配均支持，提交时批量改写匹配 ELF 的 GOT/PLT 槽。
@@ -66,7 +66,7 @@ zygisk/
 - 注入覆盖 `nativeForkAndSpecialize`（普通应用与 `system_server` 之外的 app 进程）与 `nativeForkSystemServer`；独立的 `webview_zygote32` 服务与已存在的进程不会被回溯注入。
 - 每个应用 fork 都会重新 `dlopen` 模块并执行 `onLoad`，开销与 Magisk Zygisk 类似；模块需自行在 `preAppSpecialize` 里按进程名/uid 过滤。
 - 模块库必须以 `armeabi-v7a` 构建，且不能依赖设备上不存在的 `libc++_shared.so`（可用 `-nostdlib++` 或静态链接；测试模块使用 `-nostdlib++`）。
-- API v5 已实机验证；v1–v4 按 ABI 兼容实现，未用旧版头文件模块实机回归。`getFlags`、`FORCE_DENYLIST_UNMOUNT` 未实现。
+- API v5 与 v2（LSPosed）已实机验证，v4 已加载验证；v1/v3 按 ABI 兼容实现，未用旧版头文件模块实机回归。`getFlags`、`FORCE_DENYLIST_UNMOUNT` 未实现。
 - 没有自动回滚：若模块导致 zygote / `system_server` 反复崩溃，`adbd` 属于 `class core` 仍可用，直接 `adb push` 或运行 `restore-zygisk.sh` 还原后重启；也可提前执行 `zmod safe on` 跳过全部模块再排查。
 
 ## 构建与安装
