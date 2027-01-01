@@ -27,7 +27,7 @@
 
 - **ShellRoot**：位于 `OPPO手表-系统维护/su-daemon/`。init 以 root 身份运行 `zcode.SuDaemon` 并监听 `127.0.0.1:54321`；`/system/bin/su` 为基于 `toybox nc` 的纯 shell 客户端；守护进程通过 `/proc/net/tcp` 中的完整四元组反查客户端 uid 完成鉴权，默认拒绝第三方应用，策略文件为 `/data/adb/zcodesu/policy`。
 - **zmod 模块链路**：模块存放于 `/data/adb/modules/<id>/`。系统在开机 `post-fs-data` 阶段通过 bind 挂载或 tmpfs 镜像覆盖 `/system` 与 `/vendor`，不修改系统分区中的原始文件；提供 `zmod safe on` 与 `zmod unmount` 作为应急恢复手段。
-- **低电守护与 recovery**：电量不高于 5% 且未接入充电器时，执行 `sync` 后受控关机；仓库保留官方 recovery 恢复脚本，TWRP、boot 分区镜像已移出仓库（只留 SHA-256 校验值，见系统维护 README）。
+- **低电守护与 recovery**：电量不高于 5% 且未接入充电器时，执行 `sync` 后受控关机；仓库保留官方 recovery 恢复脚本；一键 Root 的 boot/TWRP/recovery 镜像发布在 [Release](https://github.com/Ruyi0623/OPPOWATCH2/releases/tag/onekey-root-v8)，系统维护的 boot 备份只留 SHA-256 校验值（见系统维护 README）。
 - **网页认证 WiFi 修复**：关闭系统自带的 captive portal 检查，由 persistent priv-app 自行探测网络状态并显示登录 WebView。
 - **eSIM 开通**：profile 下载与 ES10 管理流程均已验证，当前仅缺少可用于实际开通的激活码。
 - **省电调度**：提供 `smooth`、`balanced`、`extreme`、`turbo`、`normal`、`status` 档位，并提供表端控制面板。
@@ -39,6 +39,9 @@
 ```
 .
 ├── README.md                       项目说明
+├── TUTORIAL.md                     工具使用全流程教程
+├── tools/                          全平台统一入口 watch2.sh / .ps1 / .bat
+├── OPPO手表-一键Root/               fastrpc 一键永久 Root（镜像在 Release）
 ├── LICENSE                         MIT License
 ├── AGENTS.md                       开发与维护笔记（根因分析、实测数据与注意事项）
 ├── OPPO手表-系统维护/
@@ -83,7 +86,7 @@
 
 - 设备：OPPO OW20W2，Android 8.1（API 27），Qualcomm Snapdragon SDM429W，分辨率 372×430，密度 320 dpi。
 - 轻智能模式：运行于独立 MCU 的 RTOS，Android APK 无法在该模式下运行。
-- root：`adb root` 可用。系统原有 `su` 已替换为仓库内的自建实现（`/system/bin/su` 及 init 服务 `zcodesu`）。第三方应用调用 root 前，须将其 uid 加入 `/data/adb/zcodesu/policy` 放行列表，可通过 Root 管理器操作。
+- root：先按 [TUTORIAL.md](./TUTORIAL.md) 第 1 步一键 Root 获得 `adb root`。系统原本没有 `su`，装的是仓库内的自建实现（`/system/bin/su` 及 init 服务 `zcodesu`）。第三方应用调用 root 前，须将其 uid 加入 `/data/adb/zcodesu/policy` 放行列表，可通过 Root 管理器操作。
 - 系统分区：root 权限下可执行 `mount -o remount,rw /system`，当前设备无 dm-verity 强制校验。
 - 构建环境（各 `build.sh` 均可通过环境变量覆盖，不必改脚本）：
   - JDK 17：`JAVA_HOME`（默认 `~/opt/jdk-17.0.21+9`，存在才用，否则用 PATH 里的 javac）
@@ -238,6 +241,7 @@ adb shell 'su -c id'                 # uid=0
 
 ## 文档
 
+- [TUTORIAL.md](./TUTORIAL.md)：从原厂到全套工具的完整使用教程。
 - 各子项目根目录的 `README.md`：功能说明、构建与安装方法、实测数据及注意事项。
 - [AGENTS.md](./AGENTS.md)：按项目汇总的技术笔记、根因分析、命令速查与已知问题。
 
