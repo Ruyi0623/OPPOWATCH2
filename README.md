@@ -14,6 +14,7 @@
 
 | 项目 | 主要组件 / 包名 | 功能说明 |
 | --- | --- | --- |
+| [OPPO手表-一键Root](./OPPO手表-一键Root/README.md) | — | 前置步骤：fastrpc 漏洞链一键永久 Root（并入 lokkl-LZY/oppowatch2-root，Apache-2.0；面向 OW20W1 A.89/A.92，含 boot/TWRP 镜像） |
 | [OPPO手表-系统维护](./OPPO手表-系统维护/README.md) | `zcodesu`、`com.zcode.sumgr` | ShellRoot 自建 su 守护进程、Root 管理器、低电守护、官方 recovery 恢复脚本及 boot 分区备份 |
 | [OPPO手表-模块链路](./OPPO手表-模块链路/README.md) | `com.zcode.zmod` | zmod：Magisk 风格 systemless 模块链路，支持开机两阶段脚本、模块启停、日志查看与 zip 安装 |
 | [OPPO手表-WiFi认证修复](./OPPO手表-WiFi认证修复/README.md) | `com.zcode.captivebridge` | 修复网页认证 WiFi 被系统断网的问题，以 persistent priv-app 形式运行 |
@@ -96,7 +97,73 @@
     覆盖安装会被拒，需先卸载旧版或恢复私有 keystore。
 - 所有脚本均支持通过 `ADB=/path/to/adb` 环境变量覆盖 adb 路径。
 
-## 安装与使用
+## 工具使用全流程
+
+全平台统一入口在 `tools/`：Linux / macOS 用 `./tools/watch2.sh <命令>`，Windows 用 `tools\watch2.bat <命令>`（或 `watch2.ps1`，安装类脚本经 Git Bash 执行）。命令：`root`、`su`、`lowbat`、`zmod`、`wifi`、`power <档位>`、`fanqie`、`ai`、`esim`、`verify`。下面的分步说明与入口命令一一对应。
+
+从一台原厂手表到全套工具可用，按以下顺序操作。每一步的细节见对应子项目 README。
+
+### 第 0 步：准备
+
+- 设备：OPPO Watch 2（OW20W1 / OW20W2），固件 A.89 或 A.92，boot 为原厂，BL 已解锁（`orange`）
+- 电脑：Windows / Linux / macOS，装好 `adb`；手表开启 USB 调试并授权本机 adb 密钥
+- 确认固件版本：`adb shell getprop ro.build.display.id`
+- 电量保持 50% 以上，全程不要拔线
+
+### 第 1 步：一键 Root（获取 adb root）
+
+见 [OPPO手表-一键Root](./OPPO手表-一键Root/README.md)（并入 lokkl-LZY/oppowatch2-root，Apache-2.0）。
+
+1. 从 [Release](https://github.com/Ruyi0623/OPPOWATCH2/releases/tag/onekey-root-v8) 下载镜像与二进制，放回 `OPPO手表-一键Root/` 目录（原厂 recovery 附件名中的 `.` 改回 `原厂`）
+2. Windows 双击 `一键Root.bat`；Linux / macOS 运行 `bash auto_root.sh`
+3. 脚本自动检测固件版本、预置载体 App 并开始磨机（平均 35–45 分钟命中，期间手表反复复位是正常现象）；第 25 轮按提示做一次电池冷启动
+4. 命中后自动刷入 v7 boot（永久 adb root + 无线 adb + 开机 Permissive）与 TWRP v8 recovery 并重启
+5. 验证：`adb shell id` 应为 `uid=0`；`adb shell getenforce` 应为 `Permissive`
+
+> 已是 root 时脚本会直接停止（退出码 6），不要重复刷。回滚方法见一键Root README。
+
+### 第 2 步：安装 ShellRoot（常驻 su）
+
+adb root 只给电脑用；让手表 App 也能申请 root，需要 ShellRoot：
+
+```bash
+cd OPPO手表-系统维护
+./install-su.sh            # 安装 su 守护进程（需 adb root）
+./root-manager/install.sh  # 安装 Root 管理器
+./install-lowbat.sh        # 可选：低电守护
+adb shell 'su -c id'       # 验证 uid=0
+```
+
+第三方 App 调用 su 前，在 Root 管理器里点选放行（写入 `/data/adb/zcodesu/policy`），且 App 必须声明 `INTERNET` 权限。
+
+### 第 3 步：安装模块链路（可选）
+
+```bash
+cd OPPO手表-模块链路
+./install-zmod.sh          # 安装 zmod 引擎，重启后生效
+./install.sh               # 安装管理器
+./install-module.sh module.zip
+```
+
+急救：`zmod safe on` 下次开机跳过全部模块；`zmod unmount` 立即拆掉所有覆盖。
+
+### 第 4 步：按需安装其余工具
+
+| 工具 | 命令 | 说明 |
+| --- | --- | --- |
+| WiFi 认证修复 | `cd OPPO手表-WiFi认证修复 && ./install.sh` | 修复网页认证 WiFi 被断网 |
+| 省电调度 | `cd OPPO手表-省电调度 && ./power.sh smooth` | 档位调度；`./panel/install.sh` 装表端面板 |
+| 番茄下载 | `cd OPPO手表-番茄下载/app && ./build.sh && cd .. && ./install.sh` | 搜索、书架、断点续传、多格式导出 |
+| AI 聊天 | `cd OPPO手表-AI聊天/app && ./build.sh && cd .. && ./install.sh` | 多供应商流式聊天、语音、联网搜索 |
+| eSIM 开通 | `cd OPPO手表-eSIM开通 && ./install.sh` 后用 `./esim.sh` | 需自备激活码，严格按子项目文档操作 |
+
+### 第 5 步：日常维护
+
+- OTA 升级或恢复出厂会清除 `/system` 改动：重新跑第 2 步起的 install 脚本即可（adb root 若丢失，先重跑第 1 步）
+- 恢复官方 recovery：`cd OPPO手表-系统维护 && ./restore-stock-recovery.sh "/path/to/recovery_原厂_A92.img"`
+- 电量低于 15% 不要重启；不要刷 Magisk/APatch/KernelSU（无 fastboot，boot 损坏无回滚）
+
+## 安装与使用（命令速查）
 
 ### 系统维护
 
@@ -177,6 +244,7 @@ adb shell 'su -c id'                 # uid=0
 ## Contributors
 
 - **Ruyi** — 项目作者与维护者
+- **[lokkl-LZY](https://github.com/lokkl-LZY)** — 一键 Root 源仓库 [oppowatch2-root](https://github.com/lokkl-LZY/oppowatch2-root) 作者（fastrpc 漏洞链、v7 boot 与 TWRP 打包，Apache-2.0）
 - **[ZCODE](https://github.com/zai-org/ZCode)** — 贡献者（项目整理、文档重写与开发协作）
 - **[zai-org](https://github.com/zai-org)** — 贡献者（项目支持）
 
@@ -184,4 +252,4 @@ adb shell 'su -c id'                 # uid=0
 
 ## 许可证
 
-本项目采用 [MIT License](./LICENSE)。
+本项目采用 [MIT License](./LICENSE)；`OPPO手表-一键Root/` 目录为 Apache License 2.0（见该目录 LICENSE 与 NOTICE.md）。
