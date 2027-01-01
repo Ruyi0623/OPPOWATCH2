@@ -60,6 +60,13 @@ cd OPPO手表-模块链路/zygisk
 ./install-zygisk.sh --reboot   # 恢复用 ./restore-zygisk.sh --reboot
 ```
 
+LSPosed / Xposed 框架在同一目录的 `lsposed/` 下（依赖上面的 Zygisk 加载器）：
+
+```bash
+cd OPPO手表-模块链路/lsposed
+./install-lsposed.sh --reboot  # 恢复用 ./restore-lsposed.sh --reboot
+```
+
 ## 第 4 步：按需安装其余工具
 
 | 工具 | 入口命令 | 手动命令 | 说明 |
