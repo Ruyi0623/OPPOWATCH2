@@ -1,0 +1,6 @@
+id=zygisk-test
+name=Zygisk Test Module
+version=1.0
+versionCode=1
+author=test
+description=Zygisk loader test module

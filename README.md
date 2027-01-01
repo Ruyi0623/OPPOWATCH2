@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | [OPPO手表-一键Root](./OPPO手表-一键Root/README.md) | — | 前置步骤：fastrpc 漏洞链一键永久 Root（并入 lokkl-LZY/oppowatch2-root，Apache-2.0；面向 OW20W1 A.89/A.92，含 boot/TWRP 镜像） |
 | [OPPO手表-系统维护](./OPPO手表-系统维护/README.md) | `zcodesu`、`com.zcode.sumgr` | ShellRoot 自建 su 守护进程、Root 管理器、低电守护、官方 recovery 恢复脚本及 boot 分区备份 |
-| [OPPO手表-模块链路](./OPPO手表-模块链路/README.md) | `com.zcode.zmod` | zmod：Magisk 风格 systemless 模块链路，支持开机两阶段脚本、模块启停、日志查看与 zip 安装 |
+| [OPPO手表-模块链路](./OPPO手表-模块链路/README.md) | `com.zcode.zmod`、`libzygisk.so` | zmod：Magisk 风格 systemless 模块链路，支持开机两阶段脚本、模块启停、日志查看与 zip 安装；含自写 Zygisk 兼容加载器 |
 | [OPPO手表-WiFi认证修复](./OPPO手表-WiFi认证修复/README.md) | `com.zcode.captivebridge` | 修复网页认证 WiFi 被系统断网的问题，以 persistent priv-app 形式运行 |
 | [OPPO手表-省电调度](./OPPO手表-省电调度/README.md) | `power.sh`、`com.zcode.powerctl` | CPU、亮度与无线电的档位调度脚本，以及表端实时控制面板 |
 | [OPPO手表-番茄下载](./OPPO手表-番茄下载/README.md) | `com.zcode.fanqie` | FanQie Downloader：搜索、书架管理、多线程断点续传及 TXT、Markdown、EPUB 导出 |
@@ -27,6 +27,7 @@
 
 - **ShellRoot**：位于 `OPPO手表-系统维护/su-daemon/`。init 以 root 身份运行 `zcode.SuDaemon` 并监听 `127.0.0.1:54321`；`/system/bin/su` 为基于 `toybox nc` 的纯 shell 客户端；守护进程通过 `/proc/net/tcp` 中的完整四元组反查客户端 uid 完成鉴权，默认拒绝第三方应用，策略文件为 `/data/adb/zcodesu/policy`。
 - **zmod 模块链路**：模块存放于 `/data/adb/modules/<id>/`。系统在开机 `post-fs-data` 阶段通过 bind 挂载或 tmpfs 镜像覆盖 `/system` 与 `/vendor`，不修改系统分区中的原始文件；提供 `zmod safe on` 与 `zmod unmount` 作为应急恢复手段。
+- **Zygisk 兼容加载器**：位于 `OPPO手表-模块链路/zygisk/`。通过 NativeBridge（`ro.dalvik.vm.native.bridge=libzygisk.so`）注入 Android 8.1 的 32 位 zygote，替换 Zygote 的 fork/specialize 入口，使标准 Zygisk 模块（API v5 已验证，v1–v4 按 ABI 兼容、未回归，`armeabi-v7a`）在 app 与 `system_server` 进程中运行。
 - **低电守护与 recovery**：电量不高于 5% 且未接入充电器时，执行 `sync` 后受控关机；仓库保留官方 recovery 恢复脚本；一键 Root 的 boot/TWRP/recovery 镜像发布在 [Release](https://github.com/Ruyi0623/OPPOWATCH2/releases/tag/onekey-root-v8)，系统维护的 boot 备份只留 SHA-256 校验值（见系统维护 README）。
 - **网页认证 WiFi 修复**：关闭系统自带的 captive portal 检查，由 persistent priv-app 自行探测网络状态并显示登录 WebView。
 - **eSIM 开通**：profile 下载与 ES10 管理流程均已验证，当前仅缺少可用于实际开通的激活码。
@@ -56,6 +57,7 @@
 │   ├── zmod/                       zmod 主引擎、init rc 与 installer 兼容层
 │   ├── app/                        管理器 com.zcode.zmod
 │   ├── examples/zmod-demo/         示例模块
+│   ├── zygisk/                     Zygisk 兼容加载器（libzygisk.so 源码、构建/安装/恢复脚本、测试模块）
 │   ├── install-zmod.sh             安装引擎
 │   ├── install-module.sh           安装模块 zip
 │   └── install.sh                  安装管理器
@@ -150,6 +152,14 @@ cd OPPO手表-模块链路
 
 急救：`zmod safe on` 下次开机跳过全部模块；`zmod unmount` 立即拆掉所有覆盖。
 
+Zygisk 兼容加载器在同一目录的 `zygisk/` 下（可选，需 Android NDK 构建）：
+
+```bash
+cd OPPO手表-模块链路/zygisk
+./build.sh
+./install-zygisk.sh --reboot   # 恢复用 ./restore-zygisk.sh --reboot
+```
+
 ### 第 4 步：按需安装其余工具
 
 | 工具 | 命令 | 说明 |
@@ -186,6 +196,7 @@ cd OPPO手表-模块链路
 cd app && ./build.sh && cd ..
 ./install.sh                       # 安装管理器
 ./install-module.sh module.zip     # 安装模块 zip
+cd zygisk && ./build.sh && ./install-zygisk.sh --reboot   # 安装 Zygisk 兼容加载器（恢复用 restore-zygisk.sh）
 ```
 
 ### 网页认证 WiFi 修复
@@ -238,6 +249,7 @@ adb shell 'su -c id'                 # uid=0
 5. 流畅性优先于省电：卡顿主要来源于关闭 CPU 核心，而非降频。日常使用应保持 4 核在线；CPU sysfs 设置重启后失效，屏幕与无线电设置会保留。
 6. eSIM 相关操作须严格遵循项目文档，禁止调用 `/reseteuicc` 与 `es10_delete`。无 profile 时 `gsm.sim.state=NOT_READY` 与 ServiceState POWER_OFF 属于正常状态。
 7. OTA 升级或恢复出厂设置会清除 `/system` 中的改动，完成后重新运行对应项目的 `install.sh` 即可。
+8. Zygisk 兼容加载器会持久修改 `/vendor/default.prop`（`ro.dalvik.vm.native.bridge=libzygisk.so`）并写入 `/system/lib/libzygisk.so`；恢复时运行 `OPPO手表-模块链路/zygisk/restore-zygisk.sh`。若模块导致 zygote 异常，`adbd` 仍可用，可还原后重启或提前使用 `zmod safe on` 跳过模块。
 
 ## 文档
 
