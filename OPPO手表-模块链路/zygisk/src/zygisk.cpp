@@ -809,6 +809,8 @@ static void load_module_from_dir(const char *name) {
     }
     m->valid = true;
     g_module_count++;
+    snprintf(flag, sizeof(flag), "%s/zygisk/unloaded", dirpath);
+    unlink(flag);
     LOGI("module %s loaded (abi v%ld)", name, *m->mod_api_version);
 }
 
@@ -825,7 +827,14 @@ void ZygiskContext::load_modules() {
     struct dirent *e;
     while ((e = readdir(d)) != nullptr && n < MAX_MODULES) {
         if (e->d_name[0] == '.') continue;
-        if (e->d_type != DT_DIR) continue;
+        if (e->d_type == DT_UNKNOWN) {
+            char path[320];
+            snprintf(path, sizeof(path), MODULE_DIR "/%s", e->d_name);
+            struct stat st;
+            if (stat(path, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
+        } else if (e->d_type != DT_DIR) {
+            continue;
+        }
         strncpy(names[n], e->d_name, sizeof(names[n]) - 1);
         names[n][sizeof(names[n]) - 1] = 0;
         n++;
@@ -1017,6 +1026,10 @@ static int api_connect_companion(void *impl) {
     ZygiskModule *m = (ZygiskModule *)impl;
     if (!m || !m->companion) return -1;
     if (getuid() != 0) {
+        if (m->companion_client_fd >= 0 &&
+            fcntl(m->companion_client_fd, F_GETFD) < 0) {
+            m->companion_client_fd = -1;  // 模块已关闭缓存 fd，号码可能被复用
+        }
         if (m->companion_client_fd >= 0) {
             int fd = dup(m->companion_client_fd);
             return fd;
@@ -1357,15 +1370,18 @@ static char *hook_strdup(const char *s) {
 }
 
 static void install_bootstrap_hooks() {
+    static bool installed;
+    if (installed) return;
+    installed = true;
     void *p_dlclose = nullptr;
     void *p_fork = nullptr;
     void *p_strdup = nullptr;
     int n1 = patch_symbol_by_libname("libnativebridge.so", "dlclose", (void *)hook_dlclose, &p_dlclose);
     int n2 = patch_symbol_by_libname("libandroid_runtime.so", "fork", (void *)fork_hook, &p_fork);
     int n3 = patch_symbol_by_libname("libandroid_runtime.so", "strdup", (void *)hook_strdup, &p_strdup);
-    g_old_dlclose = (int (*)(void *))p_dlclose;
-    g_old_fork = (int (*)(void))p_fork;
-    g_old_strdup = (char *(*)(const char *))p_strdup;
+    if (p_dlclose) g_old_dlclose = (int (*)(void *))p_dlclose;
+    if (p_fork) g_old_fork = (int (*)(void))p_fork;
+    if (p_strdup) g_old_strdup = (char *(*)(const char *))p_strdup;
     LOGI("hooks: dlclose=%d fork=%d strdup=%d", n1, n2, n3);
 }
 

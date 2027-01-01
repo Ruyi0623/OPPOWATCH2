@@ -24,6 +24,7 @@ trap 'rm -rf "$TMPDIR"' EXIT
 
 echo "== 恢复 /vendor/default.prop"
 "$ADB" shell cat /vendor/default.prop > "$TMPDIR/vendor_default.prop.cur"
+tr -d '\r' < "$TMPDIR/vendor_default.prop.cur" > "$TMPDIR/vendor_default.prop.tmp" && mv "$TMPDIR/vendor_default.prop.tmp" "$TMPDIR/vendor_default.prop.cur"
 if "$ADB" shell '[ -f /data/adb/zygisk/vendor_default.prop.orig ]'; then
   "$ADB" pull /data/adb/zygisk/vendor_default.prop.orig "$TMPDIR/vendor_default.prop.orig" >/dev/null
 else
@@ -32,16 +33,20 @@ else
   grep -q '^ro\.dalvik\.vm\.native\.bridge=' "$TMPDIR/vendor_default.prop.orig" || \
     printf '\nro.dalvik.vm.native.bridge=0\n' >> "$TMPDIR/vendor_default.prop.orig"
 fi
+if [ ! -s "$TMPDIR/vendor_default.prop.orig" ] || ! grep -q '^ro\.dalvik\.vm\.native\.bridge=' "$TMPDIR/vendor_default.prop.orig"; then
+  echo "备份 default.prop 为空或缺少 native bridge 行，拒绝还原以免写坏 /vendor/default.prop" >&2
+  exit 1
+fi
 "$ADB" push "$TMPDIR/vendor_default.prop.orig" /data/local/tmp/zygisk_vendor_default.prop.orig >/dev/null
 
 "$ADB" shell 'set -e
+  trap "mount -o remount,ro /system 2>/dev/null; mount -o remount,ro /vendor 2>/dev/null; true" EXIT
   mount -o remount,rw /vendor
   cat /data/local/tmp/zygisk_vendor_default.prop.orig > /vendor/default.prop
   sync
   mount -o remount,rw /system
   rm -f /system/lib/libzygisk.so
   sync
-  mount -o remount,ro /system /vendor 2>/dev/null || true
   rm -f /data/local/tmp/zygisk_vendor_default.prop.orig
   grep -n "ro.dalvik.vm.native.bridge" /vendor/default.prop
   ls -l /system/lib/libzygisk.so 2>&1 || true'

@@ -30,11 +30,19 @@ done
 "$ADB" wait-for-device
 [ "$("$ADB" shell id -u | tr -d '\r')" = "0" ] || { echo "adb 不是 root，先 adb root" >&2; exit 1; }
 
+SDK="$("$ADB" shell getprop ro.build.version.sdk | tr -d '\r')"
+ZYGOTE="$("$ADB" shell getprop ro.zygote | tr -d '\r')"
+if [ "$SDK" != "27" ] || [ "$ZYGOTE" != "zygote32" ]; then
+  echo "设备不匹配：sdk=$SDK ro.zygote=$ZYGOTE，需要 Android 8.1 (API 27) + zygote32，拒绝安装" >&2
+  exit 1
+fi
+
 TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TMPDIR"' EXIT
 
 echo "== 读取当前 /vendor/default.prop"
 "$ADB" shell cat /vendor/default.prop > "$TMPDIR/vendor_default.prop.cur"
+tr -d '\r' < "$TMPDIR/vendor_default.prop.cur" > "$TMPDIR/vendor_default.prop.tmp" && mv "$TMPDIR/vendor_default.prop.tmp" "$TMPDIR/vendor_default.prop.cur"
 
 echo "== 备份原始属性文件（仅首次）"
 if ! "$ADB" shell '[ -f /data/adb/zygisk/vendor_default.prop.orig ]'; then
@@ -60,20 +68,25 @@ else
 fi
 
 echo "== 推送文件"
+LIB_SIZE="$(wc -c < "$HERE/build/libzygisk.so" | tr -d ' ')"
 "$ADB" push "$HERE/build/libzygisk.so" /data/local/tmp/zygisk_lib.so >/dev/null
+REMOTE_SIZE="$("$ADB" shell 'wc -c < /data/local/tmp/zygisk_lib.so' | tr -d '\r ')"
+[ "$REMOTE_SIZE" = "$LIB_SIZE" ] || { echo "libzygisk.so 推送不完整：本地 $LIB_SIZE 字节，设备 $REMOTE_SIZE 字节" >&2; exit 1; }
 "$ADB" push "$TMPDIR/vendor_default.prop.new" /data/local/tmp/zygisk_vendor_default.prop >/dev/null
 
 echo "== 安装 /system/lib/libzygisk.so 并设置 native bridge 属性"
 "$ADB" shell 'set -e
+  trap "mount -o remount,ro /system 2>/dev/null; mount -o remount,ro /vendor 2>/dev/null; true" EXIT
   mount -o remount,rw /system
-  cp /data/local/tmp/zygisk_lib.so /system/lib/libzygisk.so
-  chown root:root /system/lib/libzygisk.so
-  chmod 644 /system/lib/libzygisk.so
-  chcon u:object_r:system_file:s0 /system/lib/libzygisk.so 2>/dev/null || true
+  cp /data/local/tmp/zygisk_lib.so /system/lib/.libzygisk.so.tmp
+  chown root:root /system/lib/.libzygisk.so.tmp
+  chmod 644 /system/lib/.libzygisk.so.tmp
+  chcon u:object_r:system_file:s0 /system/lib/.libzygisk.so.tmp 2>/dev/null || true
+  sync
+  mv /system/lib/.libzygisk.so.tmp /system/lib/libzygisk.so
   mount -o remount,rw /vendor
   cat /data/local/tmp/zygisk_vendor_default.prop > /vendor/default.prop
   sync
-  mount -o remount,ro /system /vendor 2>/dev/null || true
   grep -n "ro.dalvik.vm.native.bridge" /vendor/default.prop
   ls -lZ /system/lib/libzygisk.so
   rm -f /data/local/tmp/zygisk_lib.so /data/local/tmp/zygisk_vendor_default.prop'

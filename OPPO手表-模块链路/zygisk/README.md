@@ -1,6 +1,6 @@
 # Zygisk 兼容加载器 — OPPO Watch OW20W2
 
-在无 fastboot、无 Magisk、Android 8.1（API 27）纯 32 位（`ro.zygote=zygote32`）的手表上，自实现的 Zygisk 兼容运行时。通过 Android 原生 NativeBridge 机制把 `libzygisk.so` 注入 zygote，随后在每个应用进程与 `system_server` fork 后、specialization 前后执行标准 Zygisk 模块（API v1–v5，`armeabi-v7a`）。
+在无 fastboot、无 Magisk、Android 8.1（API 27）纯 32 位（`ro.zygote=zygote32`）的手表上，自实现的 Zygisk 兼容运行时。通过 Android 原生 NativeBridge 机制把 `libzygisk.so` 注入 zygote，随后在每个应用进程与 `system_server` fork 后、specialization 前后执行标准 Zygisk 模块（API v5 已验证，v1–v4 按 ABI 兼容、未回归，`armeabi-v7a`）。
 
 - 依赖设备状态：`adb root` 可用、SELinux Permissive（`getenforce` 为 Permissive）、`/system` 与 `/vendor` 可 remount rw、无 dm-verity 强制校验。
 - 与 `zmod` 共用 `/data/adb/modules/`：模块目录里的 `zygisk/armeabi-v7a.so` 由本加载器加载，`disable`/`remove` 与 `zmod safe`（`/data/adb/zmod/safe`）语义保持一致。
@@ -49,7 +49,7 @@ zygisk/
 | `disable` / `remove` | 存在则跳过 Zygisk 加载（zmod 原有语义） |
 | `zygisk/unloaded` | 加载失败标记（加载器写入，供排查） |
 
-运行时为模块构造 `api_table`（按 `module_abi.api_version` 适配 v1–v3 与 v4/v5 两套布局）：
+运行时为模块构造 `api_table`（按 `module_abi.api_version` 适配 v1–v3 与 v4/v5 两套布局；v5 已验证，v1–v4 按 ABI 兼容、未回归）：
 
 - `hookJniNativeMethods`：通过 `NativeBridgeRuntimeCallbacks` 读取并替换 JNI 原生方法表。
 - `pltHookRegister` / `pltHookExclude` / `pltHookCommit`：v1/v2 正则路径匹配与 v4 dev/inode 匹配均支持，提交时批量改写匹配 ELF 的 GOT/PLT 槽。
@@ -66,7 +66,7 @@ zygisk/
 - 注入覆盖 `nativeForkAndSpecialize`（普通应用与 `system_server` 之外的 app 进程）与 `nativeForkSystemServer`；独立的 `webview_zygote32` 服务与已存在的进程不会被回溯注入。
 - 每个应用 fork 都会重新 `dlopen` 模块并执行 `onLoad`，开销与 Magisk Zygisk 类似；模块需自行在 `preAppSpecialize` 里按进程名/uid 过滤。
 - 模块库必须以 `armeabi-v7a` 构建，且不能依赖设备上不存在的 `libc++_shared.so`（可用 `-nostdlib++` 或静态链接；测试模块使用 `-nostdlib++`）。
-- 只实现了实机验证过的 API v5 路径；v1/v2 兼容布局按公开 ABI 实现，但未用旧版头文件模块实机回归。`getFlags`、`FORCE_DENYLIST_UNMOUNT` 未实现。
+- API v5 已实机验证；v1–v4 按 ABI 兼容实现，未用旧版头文件模块实机回归。`getFlags`、`FORCE_DENYLIST_UNMOUNT` 未实现。
 - 没有自动回滚：若模块导致 zygote / `system_server` 反复崩溃，`adbd` 属于 `class core` 仍可用，直接 `adb push` 或运行 `restore-zygisk.sh` 还原后重启；也可提前执行 `zmod safe on` 跳过全部模块再排查。
 
 ## 构建与安装
@@ -95,7 +95,7 @@ adb shell 'logcat -d -s Zygisk ZygiskSample'
 ## 实测记录（2027-01-01，OW20W2 / Android 8.1 / kernel 4.9）
 
 - 探针阶段（只注入加载 + 透传包装器）：真实重启后 `zygote` 加载 `libnbprobe.so`，`isCompatibleWith(3)`、GOT hook、`NativeBridgeRuntimeCallbacks` 捕获（r4 命中）、Zygote JNI 替换全部成功；`system_server` 与 20+ 应用进程通过包装器 fork，`sys.boot_completed=1`，无异常重启。
-- 完整加载器 + API v5 测试模块：zygote 日志 `hooks: dlclose=1 fork=1 strdup=1`、`Zygote JNI hooks installed`；`system_server` 记录 `preServer`/`postServer`；全部启动应用记录 `onLoad`/`preApp`/`postApp`；`com.heytap.wearable.clock` 的 companion 返回 `companion-ok uid=0`。
+- 完整加载器 + API v5 测试模块：zygote 日志 `hooks: dlclose=1 fork=1 strdup=1`、`Zygote JNI hooks installed`；`system_server` 记录 `preServer`/`postServer`；全部启动应用记录 `onLoad`/`preApp`/`postApp`；`com.heytap.wearable.clock` 的 companion 返回 `pong`。
 - fd 豁免回归：测试模块在 pre 阶段保留模块目录 fd、companion socket、`exemptFd` 文件 fd，post 阶段校验 `dirfd=1 sock=1 filefd=1`（三项均存活），`FileDescriptorTable` 校验未触发 abort；重启后系统正常（`sys.boot_completed=1`、无 crash buffer 记录）。
 - 脚本回归：`restore-zygisk.sh` 还原 `/vendor/default.prop` 至 `ro.dalvik.vm.native.bridge=0` 并删除 `/system/lib/libzygisk.so`；`install-zygisk.sh --with-test` 重新安装、备份与权限/SELinux 上下文（`u:object_r:system_file:s0`）均正确。
 

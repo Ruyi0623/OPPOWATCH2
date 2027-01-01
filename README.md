@@ -27,7 +27,7 @@
 
 - **ShellRoot**：位于 `OPPO手表-系统维护/su-daemon/`。init 以 root 身份运行 `zcode.SuDaemon` 并监听 `127.0.0.1:54321`；`/system/bin/su` 为基于 `toybox nc` 的纯 shell 客户端；守护进程通过 `/proc/net/tcp` 中的完整四元组反查客户端 uid 完成鉴权，默认拒绝第三方应用，策略文件为 `/data/adb/zcodesu/policy`。
 - **zmod 模块链路**：模块存放于 `/data/adb/modules/<id>/`。系统在开机 `post-fs-data` 阶段通过 bind 挂载或 tmpfs 镜像覆盖 `/system` 与 `/vendor`，不修改系统分区中的原始文件；提供 `zmod safe on` 与 `zmod unmount` 作为应急恢复手段。
-- **Zygisk 兼容加载器**：位于 `OPPO手表-模块链路/zygisk/`。通过 NativeBridge（`ro.dalvik.vm.native.bridge=libzygisk.so`）注入 Android 8.1 的 32 位 zygote，替换 Zygote 的 fork/specialize 入口，使标准 Zygisk 模块（API v1–v5，`armeabi-v7a`）在 app 与 `system_server` 进程中运行。
+- **Zygisk 兼容加载器**：位于 `OPPO手表-模块链路/zygisk/`。通过 NativeBridge（`ro.dalvik.vm.native.bridge=libzygisk.so`）注入 Android 8.1 的 32 位 zygote，替换 Zygote 的 fork/specialize 入口，使标准 Zygisk 模块（API v5 已验证，v1–v4 按 ABI 兼容、未回归，`armeabi-v7a`）在 app 与 `system_server` 进程中运行。
 - **低电守护与 recovery**：电量不高于 5% 且未接入充电器时，执行 `sync` 后受控关机；仓库保留官方 recovery 恢复脚本；一键 Root 的 boot/TWRP/recovery 镜像发布在 [Release](https://github.com/Ruyi0623/OPPOWATCH2/releases/tag/onekey-root-v8)，系统维护的 boot 备份只留 SHA-256 校验值（见系统维护 README）。
 - **网页认证 WiFi 修复**：关闭系统自带的 captive portal 检查，由 persistent priv-app 自行探测网络状态并显示登录 WebView。
 - **eSIM 开通**：profile 下载与 ES10 管理流程均已验证，当前仅缺少可用于实际开通的激活码。
